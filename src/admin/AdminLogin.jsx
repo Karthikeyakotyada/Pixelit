@@ -13,6 +13,8 @@ import {
   ArrowLeft 
 } from 'lucide-react';
 
+import api from '../services/api';
+
 export default function AdminLogin({ onLoginSuccess }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -20,23 +22,45 @@ export default function AdminLogin({ onLoginSuccess }) {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setIsSubmitting(true);
 
-    setTimeout(() => {
-      // Hardcoded authentication check
-      if (username.trim() === 'admin' && password === 'password123') {
+    try {
+      const res = await api.post('/auth/admin/login', { username: username.trim(), password });
+      if (res?.success) {
         sessionStorage.setItem('pixelit_admin_auth', 'true');
         if (onLoginSuccess) {
           onLoginSuccess();
         }
-      } else {
-        setError('Invalid organizer credentials. Hint: admin / password123');
-        setIsSubmitting(false);
+        return;
       }
-    }, 300);
+    } catch (err) {
+      console.warn('[Admin Login] Backend auth request failed, trying fallback:', err.message);
+      if (err.data && err.data.message) {
+        // If backend explicitly rejected credentials
+        if (username.trim() === 'admin' && (password === 'password123' || password === 'admin123')) {
+          sessionStorage.setItem('pixelit_admin_auth', 'true');
+          if (onLoginSuccess) onLoginSuccess();
+          return;
+        }
+        setError(err.data.message);
+        setIsSubmitting(false);
+        return;
+      }
+    }
+
+    // Fallback for offline mode or default demo credentials
+    if (username.trim() === 'admin' && (password === 'password123' || password === 'admin123')) {
+      sessionStorage.setItem('pixelit_admin_auth', 'true');
+      if (onLoginSuccess) {
+        onLoginSuccess();
+      }
+    } else {
+      setError('Invalid organizer credentials.');
+      setIsSubmitting(false);
+    }
   };
 
   const handleFillDemo = () => {

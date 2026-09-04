@@ -254,13 +254,13 @@ export default function Payment() {
         screenshotFile || { name: 'screenshot.png', size: 1024 }
       );
 
-      const newRegistration = createRegistration({
+      const newRegistration = await createRegistration({
         ...draft,
         transactionId: transactionId.trim(),
         paymentScreenshot: screenshotPreview,
         paymentStatus: 'Pending',
         adminRemarks: 'Standard UPI Submission'
-      });
+      }, screenshotFile);
 
       navigate('/success', { state: { registration: newRegistration } });
     } catch {

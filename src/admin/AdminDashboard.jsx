@@ -26,16 +26,38 @@ export default function AdminDashboard() {
     return sessionStorage.getItem('pixelit_admin_auth') === 'true';
   });
   const [activeTab, setActiveTab] = useState('registrations');
-  const [registrations, setRegistrations] = useState(() => getRegistrations());
-  const [stats, setStats] = useState(() => getDashboardStats());
-  const [eventSettings, setEventSettings] = useState(() => getEventSettings());
-  const [isLoading, setIsLoading] = useState(false);
+  const [registrations, setRegistrations] = useState([]);
+  const [stats, setStats] = useState({});
+  const [eventSettings, setEventSettings] = useState({});
+  const [isLoading, setIsLoading] = useState(true);
+
+  const loadData = async (withDelay = false) => {
+    setIsLoading(true);
+    try {
+      const [regs, st, settings] = await Promise.all([
+        getRegistrations(),
+        getDashboardStats(),
+        getEventSettings()
+      ]);
+      setRegistrations(regs || []);
+      setStats(st || {});
+      setEventSettings(settings || {});
+    } catch (err) {
+      console.warn('[AdminDashboard] Error loading data:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadData();
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const handleSync = () => {
-      setEventSettings(getEventSettings());
-      setRegistrations(getRegistrations());
-      setStats(getDashboardStats());
+      loadData();
     };
     window.addEventListener('pixelit_settings_updated', handleSync);
     window.addEventListener('storage', handleSync);
@@ -45,26 +67,12 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await api.post('/auth/admin/logout', {});
+    } catch {}
     sessionStorage.removeItem('pixelit_admin_auth');
     setIsAuthenticated(false);
-  };
-
-  const loadData = (withDelay = false) => {
-    if (withDelay) {
-      setIsLoading(true);
-      setTimeout(() => {
-        setRegistrations(getRegistrations());
-        setStats(getDashboardStats());
-        setEventSettings(getEventSettings());
-        setIsLoading(false);
-      }, 300);
-    } else {
-      setRegistrations(getRegistrations());
-      setStats(getDashboardStats());
-      setEventSettings(getEventSettings());
-      setIsLoading(false);
-    }
   };
 
   if (!isAuthenticated) {

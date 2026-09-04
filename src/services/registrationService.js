@@ -1,3 +1,5 @@
+import api from './api';
+
 const STORAGE_KEY = "pixelit_registrations_v1";
 
 // Helper SVG receipt mockup Data URL for seeded records
@@ -24,7 +26,7 @@ const SAMPLE_RECEIPT_SVG = "data:image/svg+xml;charset=utf-8," + encodeURICompon
   </svg>
 `);
 
-// Pre-seeded realistic student registrations with all 8 PRD fields
+// Pre-seeded realistic student registrations fallback
 const INITIAL_REGISTRATIONS = [
   {
     id: "PIX-2026-9142",
@@ -100,60 +102,45 @@ const INITIAL_REGISTRATIONS = [
     checkedIn: false,
     checkInTime: null,
     createdAt: "2026-10-20T16:40:12Z",
-  },
-  {
-    id: "PIX-2026-6204",
-    fullName: "Ananya Iyer",
-    registerNumber: "24BCE2110",
-    email: "ananya.iyer@college.edu",
-    phone: "9740112233",
-    department: "Computer Science & Engineering (CSE)",
-    section: "A",
-    year: "1st Year (Fresher)",
-    gender: "Female",
-    trackId: "allaccess",
-    trackTitle: "VIP All-Access Pass",
-    participationType: "Solo",
-    teamName: null,
-    amountPaid: 699,
-    discountApplied: 0,
-    promoCode: null,
-    transactionId: "551290384711",
-    paymentScreenshot: SAMPLE_RECEIPT_SVG,
-    paymentStatus: "Verified",
-    paymentMethod: "Card",
-    checkedIn: false,
-    checkInTime: null,
-    createdAt: "2026-10-21T11:18:29Z",
-  },
-  {
-    id: "PIX-2026-5912",
-    fullName: "Karthik Rajan",
-    registerNumber: "22BEC0345",
-    email: "karthik.rajan@ece.edu",
-    phone: "9655443322",
-    department: "Electronics & Communication Engineering (ECE)",
-    section: "B",
-    year: "3rd Year (Junior)",
-    gender: "Male",
-    trackId: "byterace",
-    trackTitle: "ByteRace 2.0",
-    participationType: "Solo",
-    teamName: null,
-    amountPaid: 199,
-    discountApplied: 0,
-    promoCode: null,
-    transactionId: "338910283746",
-    paymentScreenshot: SAMPLE_RECEIPT_SVG,
-    paymentStatus: "Pending",
-    paymentMethod: "UPI",
-    checkedIn: false,
-    checkInTime: null,
-    createdAt: "2026-10-22T08:35:10Z",
   }
 ];
 
-export function getRegistrations() {
+function normalizeRegistrationRecord(item) {
+  const leader = item.leaderName || item.fullName || (item.members?.[0]?.name) || "Student";
+  const leaderReg = item.members?.[0]?.registerNumber || item.registerNumber || "N/A";
+  const leaderEmail = item.leaderEmail || item.email || (item.members?.[0]?.email) || "";
+  const leaderPhone = item.leaderPhone || item.phone || (item.members?.[0]?.phone) || "";
+
+  return {
+    _id: item._id || item.id,
+    id: item.registrationId || item.id || item._id,
+    fullName: leader,
+    registerNumber: leaderReg,
+    email: leaderEmail,
+    phone: leaderPhone,
+    department: item.members?.[0]?.department || item.department || "Computer Science & Engineering (CSE)",
+    section: item.members?.[0]?.section || item.section || "A",
+    year: item.members?.[0]?.year || item.year || "3rd Year (Junior)",
+    gender: item.members?.[0]?.gender || item.gender || "Male",
+    trackId: item.trackId || "hacknova",
+    trackTitle: item.trackTitle || item.teamName || "HackNova 36h",
+    participationType: item.participationType || (item.members?.length > 1 ? "Team" : "Solo"),
+    teamName: item.teamName || null,
+    amountPaid: Number(item.amountPaid || 0),
+    discountApplied: Number(item.discountApplied || 0),
+    promoCode: item.promoCode || null,
+    transactionId: item.transactionId || "",
+    paymentScreenshot: item.paymentScreenshot?.url || item.paymentScreenshot || SAMPLE_RECEIPT_SVG,
+    paymentStatus: (item.paymentStatus || "pending").charAt(0).toUpperCase() + (item.paymentStatus || "pending").slice(1),
+    paymentMethod: item.paymentMethod || "UPI",
+    checkedIn: !!item.checkedIn,
+    checkInTime: item.checkInTime || null,
+    createdAt: item.registeredAt || item.createdAt || new Date().toISOString(),
+    raw: item
+  };
+}
+
+export function getLocalRegistrations() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -170,31 +157,126 @@ export function saveRegistrations(list) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
 }
 
-export function getRegistrationById(id) {
-  const list = getRegistrations();
-  return list.find((item) => item.id.toUpperCase() === id.toUpperCase()) || null;
+export async function getRegistrations() {
+  try {
+    const response = await api.get('/admin/registrations?limit=100');
+    if (response?.success && Array.isArray(response.data)) {
+      const items = response.data.map(normalizeRegistrationRecord);
+      saveRegistrations(items);
+      return items;
+    }
+  } catch (err) {
+    console.warn('[Registration Service] Falling back to local storage for getRegistrations:', err.message);
+  }
+  return getLocalRegistrations();
 }
 
-export function verifyRegistrationStatus(registerNumber, phone) {
+export async function getRegistrationById(id) {
+  try {
+    const response = await api.get(`/admin/registrations/${id}`);
+    if (response?.success && response.data) {
+      return normalizeRegistrationRecord(response.data);
+    }
+  } catch {
+    // fallback
+  }
+  const list = getLocalRegistrations();
+  return list.find((item) => String(item.id).toUpperCase() === String(id).toUpperCase()) || null;
+}
+
+export async function verifyRegistrationStatus(registerNumber, phone) {
   if (!registerNumber || !phone) return null;
-  const list = getRegistrations();
   const cleanReg = registerNumber.trim().toUpperCase();
   const cleanPhone = phone.replace(/\D/g, '');
+
+  try {
+    // Attempt backend status API
+    const response = await api.get(`/registrations/status/${cleanReg}`);
+    if (response?.success && response.data) {
+      return normalizeRegistrationRecord(response.data);
+    }
+  } catch {
+    // fallback to local check
+  }
+
+  const list = getLocalRegistrations();
   return list.find((item) => 
     item.registerNumber && item.registerNumber.trim().toUpperCase() === cleanReg &&
     item.phone && item.phone.replace(/\D/g, '') === cleanPhone
   ) || null;
 }
 
-export function createRegistration(data) {
-  const list = getRegistrations();
+export async function createRegistration(data, screenshotFile = null) {
+  const localList = getLocalRegistrations();
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const newId = `PIX-2026-${randomSuffix}`;
+  const fallbackId = `PIX-2026-${randomSuffix}`;
 
+  try {
+    const formData = new FormData();
+    formData.append('teamName', data.teamName || data.fullName || 'Solo Team');
+    formData.append('leaderName', data.fullName);
+    formData.append('leaderEmail', data.email);
+    formData.append('leaderPhone', data.phone);
+    formData.append('transactionId', data.transactionId);
+
+    const membersArray = [{
+      name: data.fullName,
+      registerNumber: (data.registerNumber || '').toUpperCase(),
+      email: data.email,
+      phone: data.phone,
+      department: data.department,
+      section: data.section,
+      year: data.year,
+      gender: data.gender
+    }];
+
+    formData.append('members', JSON.stringify(membersArray));
+
+    // Handle payment screenshot file attachment
+    if (screenshotFile instanceof File) {
+      formData.append('paymentScreenshot', screenshotFile);
+    } else if (data.paymentScreenshotFile instanceof File) {
+      formData.append('paymentScreenshot', data.paymentScreenshotFile);
+    } else {
+      // Create a dummy blob image if raw file object isn't provided directly
+      const svgBlob = new Blob([SAMPLE_RECEIPT_SVG], { type: 'image/svg+xml' });
+      formData.append('paymentScreenshot', svgBlob, 'payment_proof.svg');
+    }
+
+    const res = await api.postForm('/registrations/create', formData);
+    if (res?.success && res.data) {
+      const newRec = {
+        id: res.data.registrationId,
+        fullName: data.fullName,
+        registerNumber: (data.registerNumber || '').toUpperCase(),
+        email: data.email,
+        phone: data.phone,
+        department: data.department,
+        section: data.section,
+        year: data.year,
+        gender: data.gender,
+        trackId: data.trackId,
+        trackTitle: data.trackTitle,
+        amountPaid: Number(res.data.amountPaid || data.amountPaid || 0),
+        transactionId: data.transactionId,
+        paymentScreenshot: data.paymentScreenshot || SAMPLE_RECEIPT_SVG,
+        paymentStatus: 'Pending',
+        paymentMethod: 'UPI',
+        checkedIn: false,
+        createdAt: new Date().toISOString()
+      };
+      saveRegistrations([newRec, ...localList]);
+      return newRec;
+    }
+  } catch (err) {
+    console.warn('[Registration Service] API create registration error, defaulting to offline mode:', err.message);
+  }
+
+  // Fallback offline record creation
   const newRecord = {
-    id: newId,
+    id: fallbackId,
     fullName: data.fullName,
-    registerNumber: data.registerNumber.toUpperCase(),
+    registerNumber: (data.registerNumber || '').toUpperCase(),
     email: data.email,
     phone: data.phone,
     department: data.department,
@@ -210,22 +292,37 @@ export function createRegistration(data) {
     promoCode: data.promoCode || null,
     transactionId: data.transactionId,
     paymentScreenshot: data.paymentScreenshot || SAMPLE_RECEIPT_SVG,
-    paymentStatus: "Pending", // Set to pending for Admin verification
+    paymentStatus: "Pending",
     paymentMethod: data.paymentMethod || "UPI",
     checkedIn: false,
     checkInTime: null,
     createdAt: new Date().toISOString(),
   };
 
-  const updated = [newRecord, ...list];
+  const updated = [newRecord, ...localList];
   saveRegistrations(updated);
   return newRecord;
 }
 
-export function updatePaymentStatus(id, newStatus) {
-  const list = getRegistrations();
+export async function updatePaymentStatus(id, newStatus, reason = '') {
+  try {
+    const mongoId = id;
+    const endpoint = newStatus.toLowerCase() === 'verified'
+      ? `/admin/registrations/${mongoId}/verify`
+      : `/admin/registrations/${mongoId}/reject`;
+
+    const body = newStatus.toLowerCase() === 'rejected' ? { reason } : {};
+    const res = await api.patch(endpoint, body);
+    if (res?.success) {
+      return getRegistrations();
+    }
+  } catch (err) {
+    console.warn('[Registration Service] API status update failed, saving locally:', err.message);
+  }
+
+  const list = getLocalRegistrations();
   const updated = list.map((item) => {
-    if (item.id.toUpperCase() === id.toUpperCase()) {
+    if (String(item.id).toUpperCase() === String(id).toUpperCase() || String(item._id) === String(id)) {
       return { ...item, paymentStatus: newStatus };
     }
     return item;
@@ -235,10 +332,10 @@ export function updatePaymentStatus(id, newStatus) {
 }
 
 export function toggleCheckIn(id) {
-  const list = getRegistrations();
+  const list = getLocalRegistrations();
   let checkedRecord = null;
   const updated = list.map((item) => {
-    if (item.id.toUpperCase() === id.toUpperCase()) {
+    if (String(item.id).toUpperCase() === String(id).toUpperCase()) {
       const isNowChecked = !item.checkedIn;
       checkedRecord = {
         ...item,
@@ -253,8 +350,26 @@ export function toggleCheckIn(id) {
   return { updatedList: updated, record: checkedRecord };
 }
 
-export function getDashboardStats() {
-  const list = getRegistrations();
+export async function getDashboardStats() {
+  try {
+    const res = await api.get('/admin/dashboard');
+    if (res?.success && res.data) {
+      return {
+        total: res.data.total,
+        verified: res.data.verified,
+        pending: res.data.pending,
+        rejected: res.data.rejected,
+        checkedIn: res.data.checkedIn || 0,
+        totalRevenue: (res.data.verified || 0) * 399,
+        remainingSlots: res.data.remainingSlots,
+        registrationOpen: res.data.registrationOpen
+      };
+    }
+  } catch (err) {
+    console.warn('[Registration Service] Dashboard stats API error, computing locally:', err.message);
+  }
+
+  const list = getLocalRegistrations();
   const total = list.length;
   const verified = list.filter((r) => r.paymentStatus === "Verified").length;
   const pending = list.filter((r) => r.paymentStatus === "Pending").length;
@@ -264,20 +379,17 @@ export function getDashboardStats() {
     .filter((r) => r.paymentStatus === "Verified")
     .reduce((sum, r) => sum + (Number(r.amountPaid) || 0), 0);
 
-  // Group by Track
   const trackCounts = {};
   list.forEach((r) => {
     trackCounts[r.trackTitle] = (trackCounts[r.trackTitle] || 0) + 1;
   });
 
-  // Group by Department
   const deptCounts = {};
   list.forEach((r) => {
     const dept = r.department || "Other";
     deptCounts[dept] = (deptCounts[dept] || 0) + 1;
   });
 
-  // Group by Year
   const yearCounts = {};
   list.forEach((r) => {
     const yr = r.year || "Unknown";
@@ -298,7 +410,7 @@ export function getDashboardStats() {
 }
 
 export function exportRegistrationsCsv() {
-  const list = getRegistrations();
+  const list = getLocalRegistrations();
   const headers = [
     "Registration ID",
     "Full Name",

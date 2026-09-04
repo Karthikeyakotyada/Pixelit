@@ -47,8 +47,8 @@ export default function RegistrationsTable({ registrations, onUpdateList, isLoad
     return matchesSearch && matchesTrack && matchesStatus && matchesCheckIn;
   });
 
-  const handleStatusChange = (id, newStatus) => {
-    updatePaymentStatus(id, newStatus);
+  const handleStatusChange = async (id, newStatus) => {
+    await updatePaymentStatus(id, newStatus);
     onUpdateList();
   };
 
