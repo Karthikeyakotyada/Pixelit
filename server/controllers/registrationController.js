@@ -1,0 +1,149 @@
+const crypto = require('crypto');
+const { Readable } = require('stream');
+const Registration = require('../models/Registration');
+const EventSettings = require('../models/EventSettings');
+const cloudinary = require('../config/cloudinary');
+
+function uploadBufferToCloudinary(buffer, folder) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder, resource_type: 'image' },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    Readable.from(buffer).pipe(stream);
+  });
+}
+
+function generateRegistrationId() {
+  const year = new Date().getFullYear();
+  const random = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `REG-${year}-${random}`;
+}
+
+exports.createRegistration = async (req, res) => {
+  let reserved = false;
+  let settingsId;
+
+  try {
+    const settings = await EventSettings.findOne();
+    if (!settings) {
+      return res.status(500).json({ success: false, message: 'Event settings not configured' });
+    }
+    settingsId = settings._id;
+
+    if (!settings.registrationOpen) {
+      return res.status(400).json({ success: false, message: 'Registrations are currently closed' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Payment screenshot is required' });
+    }
+
+    const { teamName, leaderName, leaderEmail, leaderPhone, transactionId } = req.body;
+
+    let members;
+    try {
+      members = JSON.parse(req.body.members);
+    } catch (e) {
+      return res.status(400).json({ success: false, message: 'Members must be sent as a JSON array' });
+    }
+
+    if (!Array.isArray(members) || members.length < settings.minTeamSize || members.length > settings.maxTeamSize) {
+      return res.status(400).json({
+        success: false,
+        message: `Team size must be between ${settings.minTeamSize} and ${settings.maxTeamSize} members`
+      });
+    }
+
+    // Atomic capacity check + reservation. Only one request can win this
+    // when the count is one below the limit — no matter how many arrive
+    // at the exact same instant. This is the Section 26 requirement.
+    const reservedSettings = await EventSettings.findOneAndUpdate(
+      { _id: settingsId, $expr: { $lt: ['$registeredCount', '$registrationLimit'] } },
+      { $inc: { registeredCount: 1 } },
+      { new: true }
+    );
+
+    if (!reservedSettings) {
+      return res.status(409).json({ success: false, message: 'Registration limit reached' });
+    }
+    reserved = true;
+
+    const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'payment-screenshots');
+
+    const amountPaid = settings.feePerMember * members.length;
+
+    const registration = await Registration.create({
+      registrationId: generateRegistrationId(),
+      teamName,
+      leaderName,
+      leaderEmail,
+      leaderPhone,
+      members,
+      transactionId,
+      paymentScreenshot: {
+        url: uploadResult.secure_url,
+        publicId: uploadResult.public_id
+      },
+      amountPaid,
+      paymentStatus: 'pending'
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Registration submitted successfully. Pending verification.',
+      data: {
+        registrationId: registration.registrationId,
+        teamName: registration.teamName,
+        amountPaid: registration.amountPaid,
+        paymentStatus: registration.paymentStatus
+      }
+    });
+
+  } catch (error) {
+    // If we reserved a slot but saving failed for any reason, give the
+    // slot back — otherwise failed attempts permanently eat into the limit.
+    if (reserved && settingsId) {
+      await EventSettings.findByIdAndUpdate(settingsId, { $inc: { registeredCount: -1 } });
+    }
+
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0] || 'field';
+      const friendlyField = field.includes('registerNumber')
+        ? 'One of the member register numbers'
+        : field === 'transactionId' ? 'Transaction ID'
+        : field === 'teamName' ? 'Team name'
+        : field === 'leaderEmail' ? 'Leader email'
+        : field;
+      return res.status(409).json({ success: false, message: `${friendlyField} is already registered` });
+    }
+
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
+    console.error('Registration error:', error);
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+  }
+};
+
+exports.getRegistrationStatus = async (req, res) => {
+  try {
+    const { registrationId } = req.params;
+    const registration = await Registration.findOne({ registrationId }).select(
+      'registrationId teamName paymentStatus rejectionReason amountPaid registeredAt verifiedAt'
+    );
+
+    if (!registration) {
+      return res.status(404).json({ success: false, message: 'Registration not found' });
+    }
+
+    return res.json({ success: true, data: registration });
+  } catch (error) {
+    console.error('Status check error:', error);
+    return res.status(500).json({ success: false, message: 'Something went wrong' });
+  }
+};
