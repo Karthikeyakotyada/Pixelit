@@ -3,6 +3,8 @@ const express = require('express');
 const mongoose = require('mongoose');
 const dns = require('dns');
 const cookieParser = require('cookie-parser');
+const helmet = require('helmet');
+const cors = require('cors');
 
 dns.setServers(['8.8.8.8', '8.8.4.4']);
 
@@ -14,6 +16,11 @@ const adminRoutes = require('./routes/adminRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+app.use(helmet());
+app.use(cors({
+  origin: process.env.CLIENT_URL,
+  credentials: true // required so the browser is allowed to send/receive the admin login cookie
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());

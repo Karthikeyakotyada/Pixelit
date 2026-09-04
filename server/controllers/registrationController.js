@@ -147,3 +147,61 @@ exports.getRegistrationStatus = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Something went wrong' });
   }
 };
+exports.checkEligibility = async (req, res) => {
+  try {
+    const settings = await EventSettings.findOne();
+    if (!settings) {
+      return res.status(500).json({ success: false, message: 'Event settings not configured' });
+    }
+
+    if (!settings.registrationOpen) {
+      return res.json({ success: true, eligible: false, reason: 'Registrations are currently closed' });
+    }
+
+    if (settings.registeredCount >= settings.registrationLimit) {
+      return res.json({ success: true, eligible: false, reason: 'Registration limit reached' });
+    }
+
+    const { teamName, leaderEmail, transactionId, registerNumbers } = req.body;
+    const conflicts = [];
+
+    if (teamName) {
+      const exists = await Registration.exists({ teamName: teamName.trim() });
+      if (exists) conflicts.push('Team name is already taken');
+    }
+
+    if (leaderEmail) {
+      const exists = await Registration.exists({ leaderEmail: leaderEmail.toLowerCase().trim() });
+      if (exists) conflicts.push('Leader email is already registered');
+    }
+
+    if (transactionId) {
+      const exists = await Registration.exists({ transactionId: transactionId.trim() });
+      if (exists) conflicts.push('Transaction ID has already been used');
+    }
+
+    if (Array.isArray(registerNumbers) && registerNumbers.length > 0) {
+      const upper = registerNumbers.map((r) => r.toUpperCase().trim());
+      const existing = await Registration.find({ 'members.registerNumber': { $in: upper } }).select('members.registerNumber');
+      const taken = new Set();
+      existing.forEach((reg) => {
+        reg.members.forEach((m) => {
+          if (upper.includes(m.registerNumber)) taken.add(m.registerNumber);
+        });
+      });
+      if (taken.size > 0) {
+        conflicts.push(`Register number(s) already registered: ${[...taken].join(', ')}`);
+      }
+    }
+
+    return res.json({
+      success: true,
+      eligible: conflicts.length === 0,
+      conflicts,
+      remainingSlots: settings.registrationLimit - settings.registeredCount
+    });
+  } catch (error) {
+    console.error('Check eligibility error:', error);
+    return res.status(500).json({ success: false, message: 'Something went wrong' });
+  }
+};

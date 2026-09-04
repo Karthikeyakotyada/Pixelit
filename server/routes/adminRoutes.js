@@ -19,6 +19,7 @@ const {
   updateWhatsappGroup,
   deleteWhatsappGroup
 } = require('../controllers/adminSettingsController');
+const { exportExcel } = require('../controllers/exportController');
 
 router.use(protectAdmin);
 
@@ -36,5 +37,7 @@ router.delete('/settings/qr', deleteQrCode);
 router.post('/settings/whatsapp', addWhatsappGroup);
 router.patch('/settings/whatsapp/:id', updateWhatsappGroup);
 router.delete('/settings/whatsapp/:id', deleteWhatsappGroup);
+
+router.get('/export/excel', exportExcel);
 
 module.exports = router;
