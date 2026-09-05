@@ -52,10 +52,13 @@ app.use((req, res, next) => {
 });
 app.use(cookieParser());
 
-const mongoURI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/pixelit';
-mongoose.connect(mongoURI, { maxPoolSize: 50 })
-  .then(() => console.log('MongoDB connected successfully'))
-  .catch((err) => console.error('MongoDB connection error:', err));
+const mongoURI = process.env.MONGODB_URI;
+mongoose.connect(mongoURI, { 
+  serverSelectionTimeoutMS: 5000, 
+  family: 4 
+})
+.then(() => console.log('✅ DATABASE CONNECTED SUCCESSFULLY!'))
+.catch((err) => console.error('❌ DATABASE ERROR:', err.message));
 
 app.get('/', (req, res) => {
   res.send('Server is alive!');
