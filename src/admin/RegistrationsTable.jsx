@@ -49,12 +49,12 @@ export default function RegistrationsTable({ registrations, onUpdateList, isLoad
 
   const handleStatusChange = async (id, newStatus) => {
     await updatePaymentStatus(id, newStatus);
-    onUpdateList();
+    onUpdateList(id, newStatus);
   };
 
   const handleToggleCheckIn = (id) => {
-    toggleCheckIn(id);
-    onUpdateList();
+    const { record } = toggleCheckIn(id);
+    onUpdateList(id, 'CHECKIN_TOGGLE', record);
   };
 
   const handleResetFilters = () => {

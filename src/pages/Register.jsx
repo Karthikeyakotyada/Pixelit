@@ -773,7 +773,7 @@ export default function Register() {
               </div>
 
               {/* Step 1 Submit CTA */}
-              <div className="pt-6 border-t border-white/10 flex justify-end">
+              <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row justify-end">
                 <SecondaryButton
                   type="submit"
                   disabled={isSubmitting}

@@ -266,21 +266,20 @@ export default function Home() {
           </div>
         </motion.div>
 
-        {/* Action Buttons with Magnetic Hover */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.35, ease: "easeOut" }}
-          className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full max-w-md mx-auto"
+          className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-4 w-full max-w-md mx-auto px-4 sm:px-0"
         >
           <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.98 }} className="w-full sm:w-auto">
-            <PrimaryButton onClick={() => navigate('/register')} className="w-full sm:w-auto">
+            <PrimaryButton onClick={() => navigate('/register')} className="w-full">
               Register for Conclave
             </PrimaryButton>
           </motion.div>
 
           <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.98 }} className="w-full sm:w-auto">
-            <SecondaryButton onClick={() => navigate('/payment')} className="w-full sm:w-auto">
+            <SecondaryButton onClick={() => navigate('/payment')} className="w-full">
               <ShieldCheck className="w-4 h-4 text-indigo-400" />
               Submit Payment Proof
             </SecondaryButton>

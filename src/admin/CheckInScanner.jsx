@@ -34,8 +34,8 @@ export default function CheckInScanner({ registrations, onUpdateList }) {
   const handleExecuteCheckIn = () => {
     if (!activeResult) return;
     const { record } = toggleCheckIn(activeResult.id);
+    onUpdateList(activeResult.id, 'CHECKIN_TOGGLE', record);
     setActiveResult(record);
-    onUpdateList();
     setFeedbackMessage({
       type: 'success',
       text: record.checkedIn 

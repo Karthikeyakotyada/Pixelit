@@ -207,11 +207,20 @@ export default function AdminDashboard() {
           </button>
         </div>
 
-        {/* Tab View Panels */}
         {activeTab === 'registrations' && (
           <RegistrationsTable
             registrations={registrations}
-            onUpdateList={() => loadData(false)}
+            onUpdateList={(id, newStatus, record) => {
+              if (id && newStatus) {
+                if (newStatus === 'CHECKIN_TOGGLE' && record) {
+                  setRegistrations(prev => prev.map(r => r.id === id ? { ...r, checkedIn: record.checkedIn, checkInTime: record.checkInTime } : r));
+                } else {
+                  setRegistrations(prev => prev.map(r => r.id === id ? { ...r, paymentStatus: newStatus } : r));
+                }
+              } else {
+                loadData(false);
+              }
+            }}
             isLoading={isLoading}
           />
         )}
@@ -219,7 +228,13 @@ export default function AdminDashboard() {
         {activeTab === 'checkin' && (
           <CheckInScanner
             registrations={registrations}
-            onUpdateList={() => loadData(false)}
+            onUpdateList={(id, newStatus, record) => {
+              if (id && newStatus === 'CHECKIN_TOGGLE' && record) {
+                setRegistrations(prev => prev.map(r => r.id === id ? { ...r, checkedIn: record.checkedIn, checkInTime: record.checkInTime } : r));
+              } else {
+                loadData(false);
+              }
+            }}
           />
         )}
 
