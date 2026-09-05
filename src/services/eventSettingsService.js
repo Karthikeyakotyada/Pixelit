@@ -23,7 +23,14 @@ export async function getEventSettings() {
         whatsappGroups: res.data.whatsappGroups || [],
         updatedAt: res.data.updatedAt || new Date().toISOString()
       };
-      localStorage.setItem(EVENT_SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+      
+      const newStr = JSON.stringify(merged);
+      const oldStr = localStorage.getItem(EVENT_SETTINGS_STORAGE_KEY);
+      
+      if (newStr !== oldStr) {
+        localStorage.setItem(EVENT_SETTINGS_STORAGE_KEY, newStr);
+      }
+      
       return merged;
     }
   } catch (err) {

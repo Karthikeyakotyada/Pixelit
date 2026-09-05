@@ -78,7 +78,11 @@ export function getLocalRegistrations() {
 }
 
 export function saveRegistrations(list) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  const newStr = JSON.stringify(list);
+  const oldStr = localStorage.getItem(STORAGE_KEY);
+  if (newStr !== oldStr) {
+    localStorage.setItem(STORAGE_KEY, newStr);
+  }
 }
 
 export async function getRegistrations() {
