@@ -3,7 +3,7 @@
  * Connects Frontend seamlessly to Node/Express Backend (/api/v1)
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '/api/v1' : 'https://charan-ainv.onrender.com/api/v1');
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
