@@ -12,7 +12,7 @@ export default function StatCard({ title, value, subtitle, icon: Icon, trend }) 
           {title}
         </span>
         {Icon && (
-          <div className="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700/80 flex items-center justify-center text-zinc-300 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-zinc-300 shrink-0 shadow-sm backdrop-blur-md">
             <Icon className="w-4 h-4" />
           </div>
         )}

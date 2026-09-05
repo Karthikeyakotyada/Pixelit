@@ -84,7 +84,7 @@ export default function VerifyStatus() {
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400 text-xs font-mono mb-3">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-400 text-xs font-mono mb-3 shadow-sm backdrop-blur-md">
             <Search className="w-3.5 h-3.5 text-zinc-400" />
             <span>Registration Lookup</span>
           </div>
@@ -229,7 +229,7 @@ export default function VerifyStatus() {
                       <span>REJECTED</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-mono font-medium">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10 text-zinc-300 text-xs font-mono font-medium backdrop-blur-md shadow-sm">
                       <Clock className="w-3.5 h-3.5" />
                       <span>PENDING REVIEW</span>
                     </span>
@@ -293,7 +293,7 @@ export default function VerifyStatus() {
               exit={{ opacity: 0, y: -10 }}
               className="p-6 sm:p-7 rounded-2xl minimal-card text-center space-y-3"
             >
-              <div className="w-12 h-12 mx-auto rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400">
+              <div className="w-12 h-12 mx-auto rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 shadow-sm backdrop-blur-md">
                 <AlertCircle className="w-6 h-6" />
               </div>
               <div>
@@ -317,7 +317,7 @@ export default function VerifyStatus() {
                     setPhone('');
                     setResult(null);
                   }}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs font-medium cursor-pointer transition-colors"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10 text-xs font-medium cursor-pointer transition-colors backdrop-blur-md"
                 >
                   Clear & Try Again
                 </button>

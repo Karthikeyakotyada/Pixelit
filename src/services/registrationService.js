@@ -213,7 +213,10 @@ export async function createRegistration(data, screenshotFile = null) {
 
   try {
     const formData = new FormData();
-    formData.append('teamName', data.teamName || data.fullName || 'Solo Team');
+    const uniqueTeamName = data.participationType === 'Team' && data.teamName 
+      ? data.teamName 
+      : `Solo-${data.registerNumber}`;
+    formData.append('teamName', uniqueTeamName);
     formData.append('leaderName', data.fullName);
     formData.append('leaderEmail', data.email);
     formData.append('leaderPhone', data.phone);
@@ -269,10 +272,9 @@ export async function createRegistration(data, screenshotFile = null) {
       return newRec;
     }
   } catch (err) {
-    console.warn('[Registration Service] API create registration error, defaulting to offline mode:', err.message);
+    console.warn('[Registration Service] API create registration error:', err.message);
+    throw err;
   }
-
-  // Fallback offline record creation
   const newRecord = {
     id: fallbackId,
     fullName: data.fullName,

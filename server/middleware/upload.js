@@ -3,11 +3,11 @@ const multer = require('multer');
 const storage = multer.memoryStorage();
 
 function fileFilter(req, file, cb) {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
   if (allowed.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Only JPG, PNG, and WEBP images are allowed'), false);
+    cb(new Error('Only JPG, PNG, WEBP, and SVG images are allowed'), false);
   }
 }
 

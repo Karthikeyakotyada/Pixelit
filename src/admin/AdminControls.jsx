@@ -13,20 +13,31 @@ import {
 import { 
   getEventSettings, 
   saveEventSettings, 
-  resetEventSettings 
+  resetEventSettings,
+  DEFAULT_EVENT_SETTINGS
 } from '../services/eventSettingsService';
 
 export default function AdminControls({ totalRegistrations = 0, onSettingsChanged }) {
-  const [settings, setSettings] = useState(() => getEventSettings());
-  const [registrationsOpen, setRegistrationsOpen] = useState(settings.registrationsOpen);
-  const [maxCapacity, setMaxCapacity] = useState(settings.maxCapacity);
-  const [registrationFee, setRegistrationFee] = useState(settings.registrationFee);
+  const [settings, setSettings] = useState(DEFAULT_EVENT_SETTINGS);
+  const [registrationsOpen, setRegistrationsOpen] = useState(DEFAULT_EVENT_SETTINGS.registrationsOpen);
+  const [maxCapacity, setMaxCapacity] = useState(DEFAULT_EVENT_SETTINGS.maxCapacity);
+  const [registrationFee, setRegistrationFee] = useState(DEFAULT_EVENT_SETTINGS.registrationFee);
   const [showSavedToast, setShowSavedToast] = useState(false);
 
   // Sync state if settings change externally
   useEffect(() => {
-    const handleSettingsUpdate = () => {
-      const current = getEventSettings();
+    const loadInitialSettings = async () => {
+      const current = await getEventSettings();
+      setSettings(current);
+      setRegistrationsOpen(current.registrationsOpen);
+      setMaxCapacity(current.maxCapacity);
+      setRegistrationFee(current.registrationFee);
+    };
+    
+    loadInitialSettings();
+
+    const handleSettingsUpdate = async (e) => {
+      const current = e?.detail || await getEventSettings();
       setSettings(current);
       setRegistrationsOpen(current.registrationsOpen);
       setMaxCapacity(current.maxCapacity);
@@ -41,9 +52,9 @@ export default function AdminControls({ totalRegistrations = 0, onSettingsChange
     };
   }, []);
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     if (e) e.preventDefault();
-    const updated = saveEventSettings({
+    const updated = await saveEventSettings({
       registrationsOpen,
       maxCapacity: Math.max(1, Number(maxCapacity) || 1),
       registrationFee: Math.max(0, Number(registrationFee) || 0)

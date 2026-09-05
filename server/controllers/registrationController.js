@@ -122,7 +122,7 @@ exports.createRegistration = async (req, res) => {
     }
 
     if (error.name === 'ValidationError') {
-      return res.status(400).json({ success: false, message: error.message });
+      return res.status(400).json({ success: false, error: error.message, message: error.message });
     }
 
     console.error('Registration error:', error);

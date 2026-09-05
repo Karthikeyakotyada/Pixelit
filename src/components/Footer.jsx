@@ -11,7 +11,7 @@ export default function Footer() {
           {/* Brand Col */}
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full overflow-hidden border border-zinc-700 p-0.5 bg-zinc-900 shrink-0">
+              <div className="w-7 h-7 rounded-full overflow-hidden border border-white/10 p-0.5 bg-white/5 shrink-0 shadow-sm backdrop-blur-md">
                 <img src="/logo.jpeg" alt="Pixelit Logo" className="w-full h-full object-cover rounded-full" />
               </div>
               <span className="text-sm font-bold font-sans text-white tracking-tight">PIXELIT 2026</span>
@@ -52,7 +52,7 @@ export default function Footer() {
           </div>
 
           {/* Notice */}
-          <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1.5">
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1.5 shadow-sm backdrop-blur-md">
             <span className="text-xs font-semibold text-zinc-200 block">
               Delegate Check-In
             </span>
@@ -70,13 +70,6 @@ export default function Footer() {
             <span className="hover:text-zinc-400 transition-colors cursor-pointer">Privacy Policy</span>
             <span>•</span>
             <span className="hover:text-zinc-400 transition-colors cursor-pointer">Refund Guidelines</span>
-            <span>•</span>
-            <Link 
-              to="/admin" 
-              className="text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
-            >
-              Organizer Desk
-            </Link>
           </div>
         </div>
       </div>

@@ -3,7 +3,7 @@
  * Connects Frontend seamlessly to Node/Express Backend (/api/v1)
  */
 
-const API_BASE = '/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
@@ -31,7 +31,7 @@ async function request(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-      const error = new Error(data.message || 'API request failed');
+      const error = new Error(data.error || data.message || 'API request failed');
       error.status = response.status;
       error.data = data;
       throw error;

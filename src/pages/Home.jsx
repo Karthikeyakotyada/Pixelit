@@ -72,12 +72,12 @@ const LEADERSHIP_TEAM = [
     avatarBg: "from-indigo-600 to-purple-600"
   },
   {
-    name: "Dhanush",
+    name: "Logesh",
     role: "Vice President",
     designation: "Vice President • Technical Operations",
     department: "Information Technology",
     phone: "+91 98765 43211",
-    email: "dhanush.vp@klu.ac.in",
+    email: "logesh.vp@klu.ac.in",
     avatarBg: "from-purple-600 to-pink-600"
   },
   {
@@ -91,9 +91,14 @@ const LEADERSHIP_TEAM = [
   }
 ];
 
+import { getEventSettings } from '../services/eventSettingsService';
+import PrimaryButton from '../components/PrimaryButton';
+import SecondaryButton from '../components/SecondaryButton';
+
 export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [eventSettings, setEventSettings] = useState(null);
 
   // Target date: October 24, 2026
   const [timeLeft, setTimeLeft] = useState({
@@ -117,6 +122,26 @@ export default function Home() {
       }
     }
   }, [location]);
+
+  useEffect(() => {
+    const loadSettings = async () => {
+      const settings = await getEventSettings();
+      setEventSettings(settings);
+    };
+    loadSettings();
+
+    const handleSettingsSync = async () => {
+      const settings = await getEventSettings();
+      setEventSettings(settings);
+    };
+
+    window.addEventListener('pixelit_settings_updated', handleSettingsSync);
+    window.addEventListener('storage', handleSettingsSync);
+    return () => {
+      window.removeEventListener('pixelit_settings_updated', handleSettingsSync);
+      window.removeEventListener('storage', handleSettingsSync);
+    };
+  }, []);
 
   useEffect(() => {
     const target = new Date('2026-10-24T09:00:00+05:30').getTime();
@@ -159,12 +184,14 @@ export default function Home() {
           transition={{ duration: 0.5, ease: "easeOut" }}
           className="inline-flex items-center justify-center gap-2.5 px-4 py-1.5 rounded-full glass-panel text-zinc-300 text-xs font-mono mb-8 border-gradient-glow shadow-xl"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block" />
+          <span className={`w-2 h-2 rounded-full ${eventSettings?.registrationsOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'} inline-block`} />
           <span className="font-semibold text-white">Pixelit 2026</span>
           <span className="text-zinc-600">•</span>
           <span className="text-indigo-300">National Innovation Conclave</span>
           <span className="text-zinc-600">•</span>
-          <span className="text-emerald-400 font-medium">Registrations Open</span>
+          <span className={`font-medium ${eventSettings?.registrationsOpen ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {eventSettings?.registrationsOpen ? 'Registrations Open' : 'Registrations Closed'}
+          </span>
         </motion.div>
 
         {/* Main Hero Heading with Gradient Shimmer */}
@@ -243,23 +270,16 @@ export default function Home() {
           className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full max-w-md mx-auto"
         >
           <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.98 }} className="w-full sm:w-auto">
-            <Link
-              to="/register"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold text-sm shadow-xl shadow-indigo-600/30 transition-all"
-            >
-              <span>Register for Conclave</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <PrimaryButton onClick={() => navigate('/register')} className="w-full sm:w-auto">
+              Register for Conclave
+            </PrimaryButton>
           </motion.div>
 
           <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.98 }} className="w-full sm:w-auto">
-            <Link
-              to="/payment"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl glass-panel hover:bg-white/10 text-zinc-200 border border-white/15 font-semibold text-sm transition-all"
-            >
+            <SecondaryButton onClick={() => navigate('/payment')} className="w-full sm:w-auto">
               <ShieldCheck className="w-4 h-4 text-indigo-400" />
-              <span>Submit Payment Proof</span>
-            </Link>
+              Submit Payment Proof
+            </SecondaryButton>
           </motion.div>
         </motion.div>
 

@@ -103,5 +103,7 @@ const registrationSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 registrationSchema.index({ 'members.registerNumber': 1 }, { unique: true });
+registrationSchema.index({ paymentStatus: 1 });
+registrationSchema.index({ registeredAt: -1 });
 
 module.exports = mongoose.model('Registration', registrationSchema);

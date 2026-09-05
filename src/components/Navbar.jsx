@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ArrowRight, SearchCheck, HelpCircle } from 'lucide-react';
+import PrimaryButton from './PrimaryButton';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -46,71 +47,74 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-6 mr-4">
             <Link
               to="/"
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`relative py-1 text-sm font-medium transition-colors duration-300 group ${
                 isActive('/') 
-                  ? 'text-white bg-white/10' 
-                  : 'text-gray-200 hover:text-white hover:bg-white/10'
+                  ? 'text-white' 
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               Overview
+              <span className={`absolute left-0 bottom-0 w-full h-[2px] bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-300 ${isActive('/') ? 'opacity-100 shadow-[0_0_8px_rgba(99,102,241,0.6)]' : 'opacity-0 group-hover:opacity-100 group-hover:shadow-[0_0_8px_rgba(99,102,241,0.6)]'}`}></span>
             </Link>
+            
             <Link
               to="/register"
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`relative py-1 text-sm font-medium transition-colors duration-300 group ${
                 isActive('/register') 
-                  ? 'text-white bg-white/10' 
-                  : 'text-gray-200 hover:text-white hover:bg-white/10'
+                  ? 'text-white' 
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               Registration
+              <span className={`absolute left-0 bottom-0 w-full h-[2px] bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-300 ${isActive('/register') ? 'opacity-100 shadow-[0_0_8px_rgba(99,102,241,0.6)]' : 'opacity-0 group-hover:opacity-100 group-hover:shadow-[0_0_8px_rgba(99,102,241,0.6)]'}`}></span>
             </Link>
+            
             <a
               href="/#faq"
               onClick={handleFaqClick}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`relative flex items-center gap-1.5 py-1 text-sm font-medium transition-colors duration-300 group ${
                 isFaqActive 
-                  ? 'text-white bg-white/10' 
-                  : 'text-gray-200 hover:text-white hover:bg-white/10'
+                  ? 'text-white' 
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>FAQ & Queries</span>
+              <span className={`absolute left-0 bottom-0 w-full h-[2px] bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-300 ${isFaqActive ? 'opacity-100 shadow-[0_0_8px_rgba(99,102,241,0.6)]' : 'opacity-0 group-hover:opacity-100 group-hover:shadow-[0_0_8px_rgba(99,102,241,0.6)]'}`}></span>
             </a>
+            
             <Link
               to="/verify-status"
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`relative flex items-center gap-1.5 py-1 text-sm font-medium transition-colors duration-300 group ${
                 isActive('/verify-status')
-                  ? 'text-white bg-white/10'
-                  : 'text-gray-200 hover:text-white hover:bg-white/10'
+                  ? 'text-white'
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               <SearchCheck className="w-3.5 h-3.5" />
               <span>Verify Status</span>
+              <span className={`absolute left-0 bottom-0 w-full h-[2px] bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-300 ${isActive('/verify-status') ? 'opacity-100 shadow-[0_0_8px_rgba(99,102,241,0.6)]' : 'opacity-0 group-hover:opacity-100 group-hover:shadow-[0_0_8px_rgba(99,102,241,0.6)]'}`}></span>
             </Link>
           </nav>
 
           {/* Right Action CTA */}
           <div className="hidden md:flex items-center gap-3">
-            <Link
-              to="/register"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-semibold transition-colors"
-            >
+            <PrimaryButton onClick={() => navigate('/register')}>
               <span>Register Now</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </PrimaryButton>
           </div>
 
           {/* Mobile Menu Button */}
-          <div className="flex md:hidden items-center gap-2">
-            <Link
-              to="/register"
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white text-zinc-950 text-xs font-semibold flex items-center justify-center"
-            >
-              Register
-            </Link>
+          <div className="flex md:hidden items-center gap-3">
+            <PrimaryButton onClick={() => navigate('/register')} className="!p-[1px]">
+              <span className="relative flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl bg-zinc-950/90 group-hover:bg-zinc-900/90 transition-colors w-full h-full text-white font-semibold text-xs">
+                Register
+              </span>
+            </PrimaryButton>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"

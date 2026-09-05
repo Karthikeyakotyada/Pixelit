@@ -30,11 +30,11 @@ export default function DigitalBadge({ registration }) {
       {/* Printable Single-Page Minimalist Receipt Card */}
       <div 
         id="conclave-receipt"
-        className="print-single-page relative rounded-2xl overflow-hidden bg-zinc-900 border border-zinc-800 p-6 sm:p-7 text-zinc-100 font-sans print:bg-white print:text-black print:border print:border-black print:shadow-none print:rounded-none print:p-5 print:max-h-[95vh] print:break-inside-avoid print:page-break-inside-avoid"
+        className="print-single-page relative rounded-2xl overflow-hidden bg-white/5 border border-white/10 p-6 sm:p-7 text-zinc-100 font-sans print:bg-white print:text-black print:border print:border-black print:shadow-none print:rounded-none print:p-5 print:max-h-[95vh] print:break-inside-avoid print:page-break-inside-avoid shadow-sm backdrop-blur-md"
       >
         {/* Top Header Section */}
         <div className="text-center pb-3">
-          <div className="w-10 h-10 mx-auto mb-2 rounded-full overflow-hidden border border-zinc-700 p-0.5 bg-zinc-950 print:hidden">
+          <div className="w-10 h-10 mx-auto mb-2 rounded-full overflow-hidden border border-white/10 p-0.5 bg-white/5 print:hidden shadow-sm backdrop-blur-md">
             <img src="/logo.jpeg" alt="Pixelit Logo" className="w-full h-full object-cover rounded-full" />
           </div>
           
@@ -48,7 +48,7 @@ export default function DigitalBadge({ registration }) {
           <p className="text-[11px] text-zinc-500 print:text-gray-700 mt-0.5">
             {EVENT_DETAILS.dates}
           </p>
-          <div className="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-zinc-800 text-[10px] font-mono font-medium text-zinc-300 print:bg-gray-100 print:text-black uppercase border border-zinc-700 print:border-gray-400">
+          <div className="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-white/5 text-[10px] font-mono font-medium text-zinc-300 print:bg-gray-100 print:text-black uppercase border border-white/10 print:border-gray-400 shadow-sm backdrop-blur-md">
             OFFICIAL DELEGATE RECEIPT
           </div>
         </div>
@@ -86,7 +86,7 @@ export default function DigitalBadge({ registration }) {
                   <span>REJECTED</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-300 print:border-black print:text-black font-mono text-[10px]">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300 print:border-black print:text-black font-mono text-[10px] shadow-sm backdrop-blur-md">
                   <Clock className="w-3 h-3 print:hidden" />
                   <span>PENDING REVIEW</span>
                 </span>

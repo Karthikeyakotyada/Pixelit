@@ -24,8 +24,10 @@ import {
   EVENT_TRACKS, 
   PROMO_CODES 
 } from '../services/eventService';
-import { getRegistrations } from '../services/registrationService';
+import { getRegistrations, getLocalRegistrations } from '../services/registrationService';
 import { getEventSettings } from '../services/eventSettingsService';
+import PrimaryButton from '../components/PrimaryButton';
+import SecondaryButton from '../components/SecondaryButton';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -37,14 +39,24 @@ export default function Register() {
     ? trackParam 
     : null;
 
-  // Event settings & live capacity state
-  const [eventSettings, setEventSettings] = useState(() => getEventSettings());
-  const [currentEnrollment, setCurrentEnrollment] = useState(() => getRegistrations().length);
+  const [eventSettings, setEventSettings] = useState({ registrationsOpen: true, maxCapacity: 500 });
+  const [currentEnrollment, setCurrentEnrollment] = useState(0);
 
   useEffect(() => {
-    const handleSettingsSync = () => {
-      setEventSettings(getEventSettings());
-      setCurrentEnrollment(getRegistrations().length);
+    const loadInitialData = async () => {
+      const settings = await getEventSettings();
+      setEventSettings(settings);
+      const regs = await getRegistrations();
+      setCurrentEnrollment(regs.length);
+    };
+    
+    loadInitialData();
+
+    const handleSettingsSync = async () => {
+      const settings = await getEventSettings();
+      setEventSettings(settings);
+      const regs = await getRegistrations();
+      setCurrentEnrollment(regs.length);
     };
 
     window.addEventListener('pixelit_settings_updated', handleSettingsSync);
@@ -68,10 +80,10 @@ export default function Register() {
     registerNumber: '',
     email: '',
     phone: '',
-    department: DEPARTMENTS[0],
-    section: 'A',
-    year: YEARS_OF_STUDY[1], // Default: 2nd Year
-    gender: 'Male',
+    department: '',
+    section: '',
+    year: '',
+    gender: '',
     // Step 2 Fields
     trackId: initialTrack,
     participationType: 'Solo',
@@ -92,17 +104,17 @@ export default function Register() {
   const validateField = (name, value, currentData = formData) => {
     switch (name) {
       case 'fullName':
-        if (!value || !value.trim()) return "Full name is required.";
-        if (value.trim().length < 2) return "Name must be at least 2 characters.";
-        if (!/^[a-zA-Z\s.'-]+$/.test(value.trim())) return "Enter a valid student name (letters only).";
+        if (!value || !value.trim?.()) return "Full name is required.";
+        if (value.trim?.().length < 2) return "Name must be at least 2 characters.";
+        if (!/^[a-zA-Z\s.'-]+$/.test(value.trim?.() || '')) return "Enter a valid student name (letters only).";
         return '';
       case 'registerNumber': {
-        const trimmed = value ? value.trim().toUpperCase() : '';
+        const trimmed = value ? value.trim?.()?.toUpperCase() : '';
         if (!trimmed) return "Register Number is required.";
         if (trimmed.length < 4) return "Register number must be at least 4 characters.";
         if (trimmed.length > 14) return "Register number cannot exceed 14 characters/digits.";
         // LocalStorage simulation: check for existing register number
-        const existingRecords = getRegistrations();
+        const existingRecords = getLocalRegistrations();
         const isDuplicateReg = existingRecords.some(r => 
           r.registerNumber && r.registerNumber.trim().toUpperCase() === trimmed
         );
@@ -112,14 +124,14 @@ export default function Register() {
         return '';
       }
       case 'email': {
-        const trimmed = value ? value.trim().toLowerCase() : '';
+        const trimmed = value ? value.trim?.()?.toLowerCase() : '';
         if (!trimmed) return "Institutional email address is required.";
         const kluEmailRegex = /^[a-zA-Z0-9._%+-]+@klu\.ac\.in$/i;
         if (!kluEmailRegex.test(trimmed)) {
           return "Only institutional email addresses ending in @klu.ac.in are allowed (e.g., 997365244@klu.ac.in).";
         }
         // LocalStorage simulation: check for existing institutional email
-        const existingRecords = getRegistrations();
+        const existingRecords = getLocalRegistrations();
         const isDuplicateEmail = existingRecords.some(r => 
           r.email && r.email.trim().toLowerCase() === trimmed
         );
@@ -129,7 +141,7 @@ export default function Register() {
         return '';
       }
       case 'phone': {
-        const digits = value.replace(/\D/g, '');
+        const digits = value?.replace?.(/\D/g, '') || '';
         if (!digits) return "Phone number is required.";
         if (digits.length !== 10) return "Phone number must be exactly 10 digits.";
         return '';
@@ -148,8 +160,8 @@ export default function Register() {
         return '';
       case 'teamName':
         if (currentData.participationType === 'Team') {
-          if (!value || !value.trim()) return "Team name is required for team participation.";
-          if (value.trim().length < 2) return "Team name must be at least 2 characters.";
+          if (!value || !value.trim?.()) return "Team name is required for team participation.";
+          if (value.trim?.().length < 2) return "Team name must be at least 2 characters.";
         }
         return '';
       default:
@@ -332,10 +344,10 @@ export default function Register() {
     setIsSubmitting(true);
 
     const registrationDraft = {
-      fullName: formData.fullName.trim(),
-      registerNumber: formData.registerNumber.trim().toUpperCase(),
-      email: formData.email.trim(),
-      phone: formData.phone.trim(),
+      fullName: formData.fullName?.trim() || '',
+      registerNumber: formData.registerNumber?.trim()?.toUpperCase() || '',
+      email: formData.email?.trim() || '',
+      phone: formData.phone?.trim() || '',
       department: formData.department,
       section: formData.section,
       year: formData.year,
@@ -343,7 +355,7 @@ export default function Register() {
       trackId: selectedTrack.id,
       trackTitle: selectedTrack.title,
       participationType: formData.participationType,
-      teamName: formData.teamName.trim() || null,
+      teamName: formData.teamName?.trim() || null,
       basePrice: basePrice,
       discountApplied: formData.discountAmount,
       promoCode: formData.appliedPromo ? formData.appliedPromo.code : null,
@@ -640,10 +652,13 @@ export default function Register() {
                   value={formData.department}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm text-white focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
+                  className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
+                    !formData.department ? 'text-zinc-500' : 'text-white'
+                  } ${
                     touched.department && errors.department ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
                   }`}
                 >
+                  <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Department</option>
                   {DEPARTMENTS.map((dept, idx) => (
                     <option key={idx} value={dept} className="bg-[#09090b] text-white">
                       {dept}
@@ -671,14 +686,25 @@ export default function Register() {
                     value={formData.section}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    className="w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer"
+                    className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
+                      !formData.section ? 'text-zinc-500' : 'text-white'
+                    } ${
+                      touched.section && errors.section ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
+                    }`}
                   >
+                    <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Section</option>
                     {SECTIONS.map((sec) => (
                       <option key={sec} value={sec} className="bg-[#09090b] text-white">
                         Section {sec}
                       </option>
                     ))}
                   </select>
+                  {touched.section && errors.section && (
+                    <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.section}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* 7. Year */}
@@ -692,14 +718,25 @@ export default function Register() {
                     value={formData.year}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    className="w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer"
+                    className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
+                      !formData.year ? 'text-zinc-500' : 'text-white'
+                    } ${
+                      touched.year && errors.year ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
+                    }`}
                   >
+                    <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Year</option>
                     {YEARS_OF_STUDY.map((yr, idx) => (
                       <option key={idx} value={yr} className="bg-[#09090b] text-white">
                         {yr}
                       </option>
                     ))}
                   </select>
+                  {touched.year && errors.year && (
+                    <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.year}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* 8. Gender */}
@@ -713,38 +750,37 @@ export default function Register() {
                     value={formData.gender}
                     onChange={handleChange}
                     onBlur={handleBlur}
-                    className="w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer"
+                    className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
+                      !formData.gender ? 'text-zinc-500' : 'text-white'
+                    } ${
+                      touched.gender && errors.gender ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
+                    }`}
                   >
+                    <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Gender</option>
                     {GENDERS.map((g) => (
                       <option key={g.id} value={g.id} className="bg-[#09090b] text-white">
                         {g.label}
                       </option>
                     ))}
                   </select>
+                  {touched.gender && errors.gender && (
+                    <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.gender}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* Step 1 Submit CTA */}
               <div className="pt-6 border-t border-white/10 flex justify-end">
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.98 }}
+                <SecondaryButton
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 hover:from-indigo-500 hover:to-purple-600 disabled:opacity-50 text-white text-xs font-bold font-mono shadow-xl shadow-indigo-600/30 transition-all cursor-pointer"
+                  className="w-full sm:w-auto"
                 >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>Validating Credentials...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Continue to Pass Selection</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </motion.button>
+                  {isSubmitting ? "Validating Credentials..." : "Continue to Pass Selection"}
+                </SecondaryButton>
               </div>
             </motion.form>
           ) : (
@@ -759,7 +795,7 @@ export default function Register() {
               <button
                 type="button"
                 onClick={() => setActiveStep(1)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer mb-2"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back to Student Info</span>
@@ -975,26 +1011,14 @@ export default function Register() {
                     </div>
                   </div>
 
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.98 }}
+                  <PrimaryButton
                     type="button"
                     onClick={handleProceedToPayment}
                     disabled={isSubmitting}
-                    className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-600 disabled:opacity-50 text-white text-xs font-bold font-mono shadow-xl shadow-emerald-600/30 transition-all cursor-pointer"
+                    className="w-full sm:w-auto"
                   >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-white" />
-                        <span>Proceeding to Payment...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Proceed to Payment</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </motion.button>
+                    {isSubmitting ? "Proceeding to Payment..." : "Proceed to Payment"}
+                  </PrimaryButton>
                 </div>
               </div>
             </motion.div>

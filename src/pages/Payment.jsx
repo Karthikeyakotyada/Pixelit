@@ -18,7 +18,9 @@ import {
 import StepIndicator from '../components/StepIndicator';
 import { EVENT_DETAILS } from '../services/eventService';
 import { fileToBase64, validateTransactionId, simulatePaymentVerification } from '../services/paymentService';
-import { createRegistration } from '../services/registrationService';
+import { createRegistration, getLocalRegistrations } from '../services/registrationService';
+import PrimaryButton from '../components/PrimaryButton';
+import SecondaryButton from '../components/SecondaryButton';
 
 export default function Payment() {
   const location = useLocation();
@@ -66,7 +68,7 @@ export default function Payment() {
     }
     // Check uniqueness against local storage mock records
     const cleanTxn = value.trim().toUpperCase();
-    const existingRecords = getRegistrations();
+    const existingRecords = getLocalRegistrations();
     const isDuplicate = existingRecords.some(r => 
       r.transactionId && r.transactionId.trim().toUpperCase() === cleanTxn
     );
@@ -249,10 +251,7 @@ export default function Payment() {
     setIsProcessing(true);
 
     try {
-      await simulatePaymentVerification(
-        transactionId,
-        screenshotFile || { name: 'screenshot.png', size: 1024 }
-      );
+      await simulatePaymentVerification(1500);
 
       const newRegistration = await createRegistration({
         ...draft,
@@ -263,10 +262,10 @@ export default function Payment() {
       }, screenshotFile);
 
       navigate('/success', { state: { registration: newRegistration } });
-    } catch {
+    } catch (err) {
       setErrors(prev => ({ 
         ...prev, 
-        general: "Failed to process payment verification. Please check your connection and try again." 
+        general: err?.data?.message || err?.message || "Failed to process payment verification. Please check your connection and try again." 
       }));
     } finally {
       setIsProcessing(false);
@@ -624,33 +623,22 @@ export default function Payment() {
 
               {/* Submit CTA with Magnetic Hover */}
               <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <Link
-                  to="/register"
-                  className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors"
+                <SecondaryButton
+                  type="button"
+                  onClick={() => navigate('/register')}
+                  className="w-full sm:w-auto"
                 >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back to Registration</span>
-                </Link>
+                  <ArrowLeft className="w-4 h-4 mr-1 inline" />
+                  Back to Registration
+                </SecondaryButton>
 
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.98 }}
+                <PrimaryButton
                   type="submit"
                   disabled={isProcessing || !isFormValid}
-                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-8 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 hover:from-indigo-500 hover:to-purple-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold font-mono shadow-xl shadow-indigo-600/30 transition-all cursor-pointer"
+                  className="w-full sm:w-auto"
                 >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>Verifying Payment...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Submit Payment Proof</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </motion.button>
+                  {isProcessing ? "Verifying Payment..." : "Submit Payment Proof"}
+                </PrimaryButton>
               </div>
             </form>
           </div>
