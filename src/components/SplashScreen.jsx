@@ -16,7 +16,7 @@ export default function SplashScreen({ onComplete }) {
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.04, filter: 'blur(6px)' }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#040406] select-none overflow-hidden"
+      className="fixed inset-0 z-[999] flex flex-col items-center justify-center bg-[#040406] select-none overflow-hidden"
     >
       {/* Cinematic Ambient Atmosphere & Radial Glows */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none flex items-center justify-center">

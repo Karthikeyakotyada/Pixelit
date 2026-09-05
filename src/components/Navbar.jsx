@@ -25,8 +25,13 @@ export default function Navbar() {
     navigate('/#faq');
   };
 
+  const isHome = location.pathname === '/';
+  const headerClass = isHome 
+    ? "fixed top-0 w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all"
+    : "absolute top-0 w-full z-[100] bg-transparent sm:bg-black/20 sm:backdrop-blur-sm border-b border-white/5 sm:border-white/10 transition-all";
+
   return (
-    <header className="fixed top-0 w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all">
+    <header className={headerClass}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Brand Logo */}
@@ -110,11 +115,6 @@ export default function Navbar() {
 
           {/* Mobile Menu Button */}
           <div className="flex md:hidden items-center gap-3">
-            <PrimaryButton onClick={() => navigate('/register')} className="!p-[1px]">
-              <span className="relative flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl bg-zinc-950/90 group-hover:bg-zinc-900/90 transition-colors w-full h-full text-white font-semibold text-xs">
-                Register
-              </span>
-            </PrimaryButton>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"

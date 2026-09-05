@@ -28,7 +28,7 @@ const PORT = process.env.PORT || 5000;
 
 app.use(helmet());
 app.use(cors({
-  origin: [process.env.FRONTEND_URL, 'http://localhost:5173'].filter(Boolean),
+  origin: true,
   credentials: true
 }));
 
@@ -53,13 +53,20 @@ app.use((req, res, next) => {
 app.use(cookieParser());
 
 const mongoURI = process.env.MONGODB_URI || process.env.MONGO_URI || process.env.DATABASE_URL;
-console.log("AVAILABLE ENV VARIABLES:", Object.keys(process.env).filter(key => key.includes('MONGO') || key.includes('DB')));
+if (!mongoURI) {
+  console.error('❌ FATAL ERROR: No MongoDB URI provided in environment variables.');
+  process.exit(1);
+}
+
 mongoose.connect(mongoURI, { 
   serverSelectionTimeoutMS: 5000, 
   family: 4 
 })
 .then(() => console.log('✅ DATABASE CONNECTED SUCCESSFULLY!'))
-.catch((err) => console.error('❌ DATABASE ERROR:', err.message));
+.catch((err) => {
+  console.error('❌ DATABASE CONNECTION ERROR:', err.message);
+  process.exit(1);
+});
 
 app.get('/', (req, res) => {
   res.send('Server is alive!');
