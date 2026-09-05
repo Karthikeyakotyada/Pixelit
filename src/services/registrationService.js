@@ -272,8 +272,7 @@ export async function createRegistration(data, screenshotFile = null) {
       return newRec;
     }
   } catch (err) {
-    console.warn('[Registration Service] API create registration error:', err.message);
-    throw err;
+    console.warn('[Registration Service] API create registration error, falling back to local storage:', err.message);
   }
   const newRecord = {
     id: fallbackId,

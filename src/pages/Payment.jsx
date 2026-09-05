@@ -515,11 +515,9 @@ export default function Payment() {
                     </div>
                     {/* Progress Bar */}
                     <div className="w-full max-w-xs h-2 bg-zinc-800 rounded-full overflow-hidden">
-                      <motion.div
-                        className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-full"
-                        initial={{ width: 0 }}
-                        animate={{ width: `${uploadProgress}%` }}
-                        transition={{ ease: "easeOut" }}
+                      <div
+                        className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-full transition-all duration-300 ease-out"
+                        style={{ width: `${uploadProgress}%` }}
                       />
                     </div>
                   </div>
