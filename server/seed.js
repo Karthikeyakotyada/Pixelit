@@ -1,9 +1,6 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
-const dns = require('dns');
 const EventSettings = require('./models/EventSettings');
-
-dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 async function seed() {
   try {
