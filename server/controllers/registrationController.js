@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { Readable } = require('stream');
+const mongoose = require('mongoose');
 const Registration = require('../models/Registration');
 const EventSettings = require('../models/EventSettings');
 const cloudinary = require('../config/cloudinary');
@@ -78,6 +79,7 @@ exports.createRegistration = async (req, res) => {
 
     let registration;
     try {
+      console.log("🔥 SAVING TO DATABASE NAME:", mongoose.connection.name);
       registration = await Registration.create({
         registrationId: generateRegistrationId(),
         teamName,

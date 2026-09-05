@@ -2,6 +2,7 @@ const EventSettings = require('../models/EventSettings');
 
 exports.getPublicSettings = async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const settings = await EventSettings.findOne().select(
       'eventName eventDescription registrationOpen registrationLimit registeredCount feePerMember minTeamSize maxTeamSize upiId qrCode whatsappGroups'
     );

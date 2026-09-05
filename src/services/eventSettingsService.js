@@ -11,7 +11,7 @@ export const DEFAULT_EVENT_SETTINGS = {
 
 export async function getEventSettings() {
   try {
-    const res = await api.get('/event/settings');
+    const res = await api.get(`/event/settings?t=${Date.now()}`);
     if (res?.success && res.data) {
       const merged = {
         ...DEFAULT_EVENT_SETTINGS,
