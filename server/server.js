@@ -52,7 +52,8 @@ app.use((req, res, next) => {
 });
 app.use(cookieParser());
 
-const mongoURI = process.env.MONGODB_URI;
+const mongoURI = process.env.MONGODB_URI || process.env.MONGO_URI || process.env.DATABASE_URL;
+console.log("AVAILABLE ENV VARIABLES:", Object.keys(process.env).filter(key => key.includes('MONGO') || key.includes('DB')));
 mongoose.connect(mongoURI, { 
   serverSelectionTimeoutMS: 5000, 
   family: 4 
