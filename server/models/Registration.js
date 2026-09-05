@@ -100,7 +100,7 @@ const registrationSchema = new mongoose.Schema({
     verifiedAt: {
         type: Date
     }
-}, { timestamps: true, collection: 'registrations' });
+}, { timestamps: true, collection: 'registrations', strict: false });
 
 registrationSchema.index({ 'members.registerNumber': 1 }, { unique: true });
 registrationSchema.index({ paymentStatus: 1 });

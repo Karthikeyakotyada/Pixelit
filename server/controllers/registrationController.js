@@ -80,6 +80,7 @@ exports.createRegistration = async (req, res) => {
     let registration;
     try {
       console.log("🔥 SAVING TO DATABASE NAME:", mongoose.connection.name);
+      console.log("1. RAW DATA FROM FRONTEND:", req.body);
       registration = await Registration.create({
         registrationId: generateRegistrationId(),
         teamName,
@@ -95,6 +96,7 @@ exports.createRegistration = async (req, res) => {
         amountPaid,
         paymentStatus: 'pending'
       });
+      console.log("2. DATA AFTER MONGOOSE FILTERS IT:", registration);
       console.log('SUCCESSFULLY SAVED TO MONGODB:', registration);
     } catch (saveError) {
       console.error('FAILED TO SAVE TO MONGODB:', saveError);
