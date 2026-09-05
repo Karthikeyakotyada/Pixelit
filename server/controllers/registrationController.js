@@ -76,21 +76,28 @@ exports.createRegistration = async (req, res) => {
 
     const amountPaid = settings.feePerMember * members.length;
 
-    const registration = await Registration.create({
-      registrationId: generateRegistrationId(),
-      teamName,
-      leaderName,
-      leaderEmail,
-      leaderPhone,
-      members,
-      transactionId,
-      paymentScreenshot: {
-        url: uploadResult.secure_url,
-        publicId: uploadResult.public_id
-      },
-      amountPaid,
-      paymentStatus: 'pending'
-    });
+    let registration;
+    try {
+      registration = await Registration.create({
+        registrationId: generateRegistrationId(),
+        teamName,
+        leaderName,
+        leaderEmail,
+        leaderPhone,
+        members,
+        transactionId,
+        paymentScreenshot: {
+          url: uploadResult.secure_url,
+          publicId: uploadResult.public_id
+        },
+        amountPaid,
+        paymentStatus: 'pending'
+      });
+      console.log('SUCCESSFULLY SAVED TO MONGODB:', registration);
+    } catch (saveError) {
+      console.error('FAILED TO SAVE TO MONGODB:', saveError);
+      throw saveError;
+    }
 
     return res.status(201).json({
       success: true,

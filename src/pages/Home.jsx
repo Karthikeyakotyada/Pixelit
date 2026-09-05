@@ -125,6 +125,8 @@ export default function Home() {
   }, [location]);
 
   useEffect(() => {
+    let intervalId;
+
     const loadSettings = async () => {
       const settings = await getEventSettings();
       setEventSettings(settings);
@@ -137,9 +139,12 @@ export default function Home() {
       setEventSettings(settings);
     };
 
+    intervalId = setInterval(handleSettingsSync, 10000);
+
     window.addEventListener('pixelit_settings_updated', handleSettingsSync);
     window.addEventListener('storage', handleSettingsSync);
     return () => {
+      clearInterval(intervalId);
       window.removeEventListener('pixelit_settings_updated', handleSettingsSync);
       window.removeEventListener('storage', handleSettingsSync);
     };

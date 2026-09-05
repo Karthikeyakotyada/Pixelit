@@ -25,10 +25,7 @@ export default function Navbar() {
     navigate('/#faq');
   };
 
-  const isHome = location.pathname === '/';
-  const headerClass = isHome 
-    ? "fixed top-0 w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all"
-    : "absolute top-0 w-full z-[100] bg-transparent sm:bg-black/20 sm:backdrop-blur-sm border-b border-white/5 sm:border-white/10 transition-all";
+  const headerClass = "relative w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all";
 
   return (
     <header className={headerClass}>
