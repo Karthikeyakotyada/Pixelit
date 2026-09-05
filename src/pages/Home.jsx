@@ -99,6 +99,7 @@ export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
   const [eventSettings, setEventSettings] = useState(null);
+  const [isLoadingSettings, setIsLoadingSettings] = useState(true);
 
   // Target date: October 24, 2026
   const [timeLeft, setTimeLeft] = useState({
@@ -127,6 +128,7 @@ export default function Home() {
     const loadSettings = async () => {
       const settings = await getEventSettings();
       setEventSettings(settings);
+      setIsLoadingSettings(false);
     };
     loadSettings();
 
@@ -178,21 +180,23 @@ export default function Home() {
       {/* Hero Section */}
       <section className="relative pt-20 sm:pt-28 pb-20 text-center px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex flex-col items-center justify-center">
         {/* Floating Glowing Status Pill */}
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
-          className="inline-flex items-center justify-center gap-2.5 px-4 py-1.5 rounded-full glass-panel text-zinc-300 text-xs font-mono mb-8 border-gradient-glow shadow-xl"
-        >
-          <span className={`w-2 h-2 rounded-full ${eventSettings?.registrationsOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'} inline-block`} />
-          <span className="font-semibold text-white">Pixelit 2026</span>
-          <span className="text-zinc-600">•</span>
-          <span className="text-indigo-300">National Innovation Conclave</span>
-          <span className="text-zinc-600">•</span>
-          <span className={`font-medium ${eventSettings?.registrationsOpen ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {eventSettings?.registrationsOpen ? 'Registrations Open' : 'Registrations Closed'}
-          </span>
-        </motion.div>
+        {!isLoadingSettings && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+            className="inline-flex items-center justify-center gap-2.5 px-4 py-1.5 rounded-full glass-panel text-zinc-300 text-xs font-mono mb-8 border-gradient-glow shadow-xl"
+          >
+            <span className={`w-2 h-2 rounded-full ${eventSettings?.registrationsOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'} inline-block`} />
+            <span className="font-semibold text-white">Pixelit 2026</span>
+            <span className="text-zinc-600">•</span>
+            <span className="text-indigo-300">National Innovation Conclave</span>
+            <span className="text-zinc-600">•</span>
+            <span className={`font-medium ${eventSettings?.registrationsOpen ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {eventSettings?.registrationsOpen ? 'Registrations Open' : 'Registrations Closed'}
+            </span>
+          </motion.div>
+        )}
 
         {/* Main Hero Heading with Gradient Shimmer */}
         <motion.h1

@@ -36,6 +36,7 @@ exports.adminLogin = async (req, res) => {
     return res.json({
       success: true,
       message: 'Login successful',
+      token,
       data: { username: admin.username, role: admin.role }
     });
   } catch (error) {

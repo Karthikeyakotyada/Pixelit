@@ -31,6 +31,9 @@ export default function AdminLogin({ onLoginSuccess }) {
       const res = await api.post('/auth/admin/login', { username: username.trim(), password });
       if (res?.success) {
         sessionStorage.setItem('pixelit_admin_auth', 'true');
+        if (res.token) {
+          localStorage.setItem('pixelit_admin_token', res.token);
+        }
         if (onLoginSuccess) {
           onLoginSuccess();
         }
