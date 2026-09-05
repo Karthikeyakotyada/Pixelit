@@ -153,7 +153,19 @@ export default function AdminControls({ totalRegistrations = 0, onSettingsChange
               {/* Interactive Switch Component */}
               <button
                 type="button"
-                onClick={() => setRegistrationsOpen(!registrationsOpen)}
+                onClick={async () => {
+                  const newState = !registrationsOpen;
+                  setRegistrationsOpen(newState);
+                  const updated = await saveEventSettings({
+                    registrationsOpen: newState,
+                    maxCapacity: Math.max(1, Number(maxCapacity) || 1),
+                    registrationFee: Math.max(0, Number(registrationFee) || 0)
+                  });
+                  setSettings(updated);
+                  setShowSavedToast(true);
+                  setTimeout(() => setShowSavedToast(false), 3000);
+                  if (onSettingsChanged) onSettingsChanged(updated);
+                }}
                 className={`w-14 h-8 rounded-full transition-colors relative p-1 cursor-pointer focus:outline-none shrink-0 ${
                   registrationsOpen 
                     ? 'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30' 

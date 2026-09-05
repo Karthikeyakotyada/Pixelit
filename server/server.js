@@ -68,8 +68,14 @@ mongoose.connect(mongoURI, {
   process.exit(1);
 });
 
-app.get('/', (req, res) => {
+app.get('/ping', (req, res) => {
   res.send('Server is alive!');
+});
+
+// Database Health Route
+app.get('/api/v1/health', (req, res) => {
+  const mongoose = require('mongoose');
+  res.json({ dbStatus: mongoose.connection.readyState });
 });
 
 app.use('/api/v1/event', eventRoutes);

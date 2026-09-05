@@ -137,7 +137,7 @@ exports.createRegistration = async (req, res) => {
     }
 
     console.error('Registration error:', error);
-    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+    return res.status(500).json({ success: false, message: `MongoDB Error: ${error.message}` });
   }
 };
 
