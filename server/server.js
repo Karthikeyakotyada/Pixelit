@@ -7,6 +7,15 @@ process.on('uncaughtException', (error) => {
 });
 
 require('dotenv').config();
+const dns = require('dns');
+try {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+} catch (e) {
+  // ignore if not supported
+}
+if (dns.setDefaultResultOrder) {
+  dns.setDefaultResultOrder('ipv4first');
+}
 const express = require('express');
 const mongoose = require('mongoose');
 const cookieParser = require('cookie-parser');
@@ -26,11 +35,19 @@ app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 5000;
 
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use(cors({
   origin: true,
   credentials: true
 }));
+
+// Route handler for Chrome DevTools background checks to prevent 404 logs
+app.get('/.well-known/appspecific/com.chrome.devtools.json', (req, res) => {
+  res.status(200).json({});
+});
 
 // Global Request Timeout Middleware
 app.use((req, res, next) => {
@@ -66,6 +83,10 @@ mongoose.connect(mongoURI, {
 .catch((err) => {
   console.error('❌ DATABASE CONNECTION ERROR:', err.message);
   process.exit(1);
+});
+
+app.get('/', (req, res) => {
+  res.json({ success: true, message: 'Pixelit API Server is running', health: '/api/v1/health' });
 });
 
 app.get('/ping', (req, res) => {

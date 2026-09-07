@@ -3,7 +3,7 @@ import { EVENT_DETAILS } from './eventService';
 /**
  * Generate a standard UPI payment URI for QR generation or deep link
  */
-export function generateUpiUri(amount, txnNote = "Pixelit2026_Registration") {
+export function generateUpiUri(amount, txnNote = "Pixelit_Registration") {
   const upiId = EVENT_DETAILS.upiId;
   const payeeName = encodeURIComponent(EVENT_DETAILS.accountHolder);
   const note = encodeURIComponent(txnNote);

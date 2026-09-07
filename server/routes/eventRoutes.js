@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { getPublicSettings } = require('../controllers/eventController');
+const { getPublicEvents, getPublicEventById } = require('../controllers/eventController');
 
-router.get('/settings', getPublicSettings);
+router.get('/', getPublicEvents);
+router.get('/settings', getPublicEvents); // Alias for compatibility
+router.get('/:id', getPublicEventById);
 
 module.exports = router;

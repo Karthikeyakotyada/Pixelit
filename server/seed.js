@@ -1,4 +1,7 @@
 require('dotenv').config();
+const dns = require('dns');
+try { dns.setServers(['8.8.8.8', '1.1.1.1']); } catch(e) {}
+if (dns.setDefaultResultOrder) dns.setDefaultResultOrder('ipv4first');
 const mongoose = require('mongoose');
 const EventSettings = require('./models/EventSettings');
 

@@ -1,17 +1,16 @@
 import React from 'react';
-import { User, Ticket, CreditCard, Award, Check } from 'lucide-react';
+import { User, QrCode, CreditCard, Check } from 'lucide-react';
 
 const STEPS = [
-  { id: 1, title: "Student Info", desc: "PRD Details", icon: User },
-  { id: 2, title: "Pass & Track", desc: "Event Tier", icon: Ticket },
-  { id: 3, title: "Payment Proof", desc: "UTR & Screenshot", icon: CreditCard },
-  { id: 4, title: "Pass Issued", desc: "Confirmed", icon: Award },
+  { id: 1, title: "Participant Details", desc: "Credentials & Track", icon: User },
+  { id: 2, title: "Payment Scanner", desc: "Scan Event QR", icon: QrCode },
+  { id: 3, title: "Payment Proof", desc: "Submit UTR & Proof", icon: CreditCard }
 ];
 
 export default function StepIndicator({ currentStep = 1 }) {
   return (
-    <div className="w-full max-w-4xl mx-auto mb-10 px-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+    <div className="w-full max-w-4xl mx-auto mb-6 px-4">
+      <div className="grid grid-cols-3 gap-2.5">
         {STEPS.map((step) => {
           const isDone = currentStep > step.id;
           const isCurrent = currentStep === step.id;

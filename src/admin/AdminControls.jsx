@@ -1,388 +1,665 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Sliders, 
-  Users, 
-  IndianRupee, 
   Save, 
-  RotateCcw, 
-  CheckCircle2, 
-  AlertTriangle, 
-  ShieldCheck
+  Plus, 
+  Trash2, 
+  QrCode, 
+  Power, 
+  Lock, 
+  Unlock, 
+  Upload, 
+  Check, 
+  Rocket
 } from 'lucide-react';
 import { 
-  getEventSettings, 
   saveEventSettings, 
-  resetEventSettings,
-  DEFAULT_EVENT_SETTINGS
+  closeRegistration, 
+  reopenRegistration, 
+  addWhatsappGroup, 
+  deleteWhatsappGroup,
+  uploadQrCode,
+  deleteQrCode
 } from '../services/eventSettingsService';
 
-export default function AdminControls({ totalRegistrations = 0, onSettingsChanged }) {
-  const [settings, setSettings] = useState(DEFAULT_EVENT_SETTINGS);
-  const [registrationsOpen, setRegistrationsOpen] = useState(DEFAULT_EVENT_SETTINGS.registrationsOpen);
-  const [maxCapacity, setMaxCapacity] = useState(DEFAULT_EVENT_SETTINGS.maxCapacity);
-  const [registrationFee, setRegistrationFee] = useState(DEFAULT_EVENT_SETTINGS.registrationFee);
-  const [showSavedToast, setShowSavedToast] = useState(false);
+export default function AdminControls({ eventSettings, selectedEventId, totalRegistrations = 0, isReadOnly = false, onSettingsChanged, onActivateEvent }) {
+  const [formData, setFormData] = useState({
+    eventName: eventSettings?.eventName || '',
+    tagline: eventSettings?.tagline || '',
+    eventDescription: eventSettings?.eventDescription || '',
+    eventDate: eventSettings?.eventDate || '',
+    startTime: eventSettings?.startTime || '',
+    endTime: eventSettings?.endTime || '',
+    venue: eventSettings?.venue || '',
+    venueAddress: eventSettings?.venueAddress || '',
+    registrationLimit: eventSettings?.registrationLimit || 150,
+    feePerMember: eventSettings?.feePerMember || 200,
+    registrationMode: eventSettings?.registrationMode || 'SOLO',
+    minTeamSize: eventSettings?.minTeamSize || (eventSettings?.registrationMode === 'TEAM' ? 2 : 1),
+    maxTeamSize: eventSettings?.maxTeamSize || (eventSettings?.registrationMode === 'TEAM' ? 5 : 1),
+    upiId: eventSettings?.upiId || '',
+    instructions: eventSettings?.instructions || ''
+  });
 
-  // Sync state if settings change externally
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // QR Code upload state
+  const [qrFile, setQrFile] = useState(null);
+  const [qrPreview, setQrPreview] = useState(null);
+  const [isUploadingQr, setIsUploadingQr] = useState(false);
+
+  // New WhatsApp group state
+  const [newGroup, setNewGroup] = useState({ name: '', url: '' });
+
   useEffect(() => {
-    const loadInitialSettings = async () => {
-      const current = await getEventSettings();
-      setSettings(current);
-      setRegistrationsOpen(current.registrationsOpen);
-      setMaxCapacity(current.maxCapacity);
-      setRegistrationFee(current.registrationFee);
-    };
-    
-    loadInitialSettings();
+    if (eventSettings) {
+      setFormData({
+        eventName: eventSettings.eventName || '',
+        tagline: eventSettings.tagline || '',
+        eventDescription: eventSettings.eventDescription || '',
+        eventDate: eventSettings.eventDate || '',
+        startTime: eventSettings.startTime || '',
+        endTime: eventSettings.endTime || '',
+        venue: eventSettings.venue || '',
+        venueAddress: eventSettings.venueAddress || '',
+        registrationLimit: eventSettings.registrationLimit || 150,
+        feePerMember: eventSettings.feePerMember || 200,
+        registrationMode: eventSettings.registrationMode || 'SOLO',
+        minTeamSize: eventSettings.minTeamSize || (eventSettings.registrationMode === 'TEAM' ? 2 : 1),
+        maxTeamSize: eventSettings.maxTeamSize || (eventSettings.registrationMode === 'TEAM' ? 5 : 1),
+        upiId: eventSettings.upiId || '',
+        instructions: eventSettings.instructions || ''
+      });
+      setQrFile(null);
+      setQrPreview(null);
+      setNewGroup({ name: '', url: '' });
+    }
+  }, [eventSettings, selectedEventId]);
 
-    const handleSettingsUpdate = async (e) => {
-      const current = e?.detail || await getEventSettings();
-      setSettings(current);
-      setRegistrationsOpen(current.registrationsOpen);
-      setMaxCapacity(current.maxCapacity);
-      setRegistrationFee(current.registrationFee);
-    };
-
-    window.addEventListener('pixelit_settings_updated', handleSettingsUpdate);
-    window.addEventListener('storage', handleSettingsUpdate);
-    return () => {
-      window.removeEventListener('pixelit_settings_updated', handleSettingsUpdate);
-      window.removeEventListener('storage', handleSettingsUpdate);
-    };
-  }, []);
-
-  const handleSave = async (e) => {
-    if (e) e.preventDefault();
-    const updated = await saveEventSettings({
-      registrationsOpen,
-      maxCapacity: Math.max(1, Number(maxCapacity) || 1),
-      registrationFee: Math.max(0, Number(registrationFee) || 0)
-    });
-    setSettings(updated);
-    setShowSavedToast(true);
-    setTimeout(() => setShowSavedToast(false), 3000);
-    if (onSettingsChanged) onSettingsChanged(updated);
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleReset = () => {
-    if (window.confirm("Reset all event controls and capacity back to system defaults?")) {
-      const reset = resetEventSettings();
-      setSettings(reset);
-      setRegistrationsOpen(reset.registrationsOpen);
-      setMaxCapacity(reset.maxCapacity);
-      setRegistrationFee(reset.registrationFee);
-      setShowSavedToast(true);
-      setTimeout(() => setShowSavedToast(false), 3000);
-      if (onSettingsChanged) onSettingsChanged(reset);
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    if (isReadOnly || !selectedEventId) return;
+
+    setIsSaving(true);
+    try {
+      await saveEventSettings(formData, selectedEventId);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to save settings');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const isSoldOut = totalRegistrations >= maxCapacity;
-  const capacityPercent = Math.min(100, Math.round((totalRegistrations / maxCapacity) * 100)) || 0;
+  const handleCloseRegistration = async () => {
+    if (isReadOnly || !selectedEventId) return;
+    try {
+      await closeRegistration(selectedEventId);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to close registration');
+    }
+  };
+
+  const handleReopenRegistration = async () => {
+    if (isReadOnly || !selectedEventId) return;
+    try {
+      await reopenRegistration(selectedEventId);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to reopen registration');
+    }
+  };
+
+  const handleAddTrack = async (e) => {
+    e.preventDefault();
+    if (isReadOnly || !selectedEventId || !trackForm.title.trim()) return;
+
+    try {
+      await addTrack(selectedEventId, trackForm);
+      setIsAddingTrack(false);
+      setTrackForm({ title: '', category: '', description: '', price: 200, maxTeamSize: 5 });
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to add track');
+    }
+  };
+
+  const handleUpdateTrack = async (e) => {
+    e.preventDefault();
+    if (!editingTrack || isReadOnly || !selectedEventId) return;
+
+    try {
+      await updateTrack(selectedEventId, editingTrack._id || editingTrack.trackId, editingTrack);
+      setEditingTrack(null);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to update track');
+    }
+  };
+
+  const handleDeleteTrack = async (trackId) => {
+    if (isReadOnly || !selectedEventId) return;
+    try {
+      const res = await deleteTrack(selectedEventId, trackId);
+      if (res?.archived) {
+        alert('Track has existing registrations. It has been archived so existing registrations remain intact.');
+      }
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to delete track');
+    }
+  };
+
+  const handleAddWhatsappGroup = async (e) => {
+    e.preventDefault();
+    if (isReadOnly || !selectedEventId || !newGroup.name || !newGroup.url) return;
+    try {
+      await addWhatsappGroup(selectedEventId, newGroup);
+      setNewGroup({ name: '', url: '' });
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to add WhatsApp group');
+    }
+  };
+
+  const handleDeleteWhatsappGroup = async (groupId) => {
+    if (isReadOnly || !selectedEventId) return;
+    try {
+      await deleteWhatsappGroup(selectedEventId, groupId);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to delete WhatsApp group');
+    }
+  };
+
+  const handleQrFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !selectedEventId || isReadOnly) return;
+
+    setQrFile(file);
+    setQrPreview(URL.createObjectURL(file));
+    setIsUploadingQr(true);
+    try {
+      await uploadQrCode(selectedEventId, file);
+      setQrFile(null);
+      setQrPreview(null);
+      onSettingsChanged();
+    } catch (err) {
+      console.error('[AdminControls] QR auto-upload error:', err);
+      alert(err.message || 'Failed to upload QR code. Please try clicking "Upload & Publish QR Code" manually.');
+    } finally {
+      setIsUploadingQr(false);
+    }
+  };
+
+  const handleUploadQrCode = async () => {
+    if (!qrFile || !selectedEventId || isReadOnly) return;
+    setIsUploadingQr(true);
+    try {
+      await uploadQrCode(selectedEventId, qrFile);
+      setQrFile(null);
+      setQrPreview(null);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to upload QR code');
+    } finally {
+      setIsUploadingQr(false);
+    }
+  };
+
+  const handleDeleteQrCode = async () => {
+    if (!selectedEventId || isReadOnly) return;
+    if (!window.confirm('Remove UPI QR Code for this event?')) return;
+    try {
+      await deleteQrCode(selectedEventId);
+      setQrFile(null);
+      setQrPreview(null);
+      onSettingsChanged();
+    } catch (err) {
+      alert(err.message || 'Failed to delete QR code');
+    }
+  };
+
+  if (!eventSettings) {
+    return (
+      <div className="p-8 text-center text-zinc-500 font-mono text-xs">
+        No event selected. Please select an event to edit settings.
+      </div>
+    );
+  }
+
+  const tracks = eventSettings.tracks || [];
+  const status = eventSettings.status || 'DRAFT';
+  const regStatus = eventSettings.registrationStatus || 'CLOSED';
+  const isDraft = status === 'DRAFT';
 
   return (
-    <div className="space-y-6">
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {showSavedToast && (
-          <motion.div
-            initial={{ opacity: 0, y: -15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between shadow-lg"
-          >
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="font-medium">
-                Event configuration successfully saved to localStorage and synchronized in real-time.
-              </span>
-            </div>
-            <span className="font-mono text-[10px] text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded-full">
-              Broadcasted
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <div className="space-y-8 max-w-4xl mx-auto">
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Main Controls Form */}
-        <div className="lg:col-span-2 rounded-3xl glass-panel border border-white/10 p-6 sm:p-8 space-y-6">
-          <div className="flex items-center justify-between border-b border-white/10 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                <Sliders className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-white tracking-tight">
-                  Event Registration Controls
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Manage live attendee intake, gate capacity limits, and pricing parameters.
-                </p>
-              </div>
-            </div>
+      {/* SECTION 1: LIVE OPERATIONAL CONTROLS */}
+      <div className="p-6 rounded-2xl bg-zinc-900/80 border border-zinc-800 shadow-xl space-y-4">
+        <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-white flex items-center gap-2">
+          <Power className="w-4 h-4 text-indigo-400" />
+          <span>LIVE OPERATIONAL CONTROLS</span>
+        </h3>
 
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-400">
-              <ShieldCheck className="w-3 h-3 text-indigo-400" />
-              <span>Admin Authority</span>
-            </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Registration Control */}
+          <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3">
+            <span className="text-xs font-mono font-semibold text-zinc-400 block">Registration Control</span>
+            <div className="flex items-center justify-between">
+              {isDraft ? (
+                <div>
+                  <span className="text-xs font-mono font-bold text-zinc-400 block">
+                    STATUS: DRAFT (NOT PUBLISHED)
+                  </span>
+                  <span className="text-[10px] text-zinc-500 font-mono block mt-1">
+                    Activate event to publish to website & open registrations.
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <span className={`text-xs font-mono font-bold ${regStatus === 'OPEN' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    STATUS: {regStatus}
+                  </span>
+                  {!isReadOnly && (
+                    regStatus === 'OPEN' ? (
+                      <button
+                        type="button"
+                        onClick={handleCloseRegistration}
+                        className="px-3 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-800/50 text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Close Registration</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleReopenRegistration}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-800/50 text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>Reopen Registration</span>
+                      </button>
+                    )
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-6">
-            {/* Control 1: Registration Toggle Switch */}
-            <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-white">
-                    Registration Portal Status
-                  </span>
-                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                    registrationsOpen 
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' 
-                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                  }`}>
-                    {registrationsOpen ? "OPEN & ACTIVE" : "PAUSED / CLOSED"}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400 max-w-md">
-                  When toggled OFF, visitors navigating to <code className="text-indigo-300 font-mono">/register</code> are shown the "Registrations Currently Closed" screen.
-                </p>
-              </div>
+          {/* Event Status Control */}
+          <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3">
+            <span className="text-xs font-mono font-semibold text-zinc-400 block">Event Lifecycle Status</span>
+            <div className="flex items-center justify-between">
+              <span className={`text-xs font-mono font-bold uppercase ${isDraft ? 'text-zinc-300' : status === 'ACTIVE' ? 'text-emerald-400' : 'text-amber-300'}`}>
+                {status}
+              </span>
 
-              {/* Interactive Switch Component */}
-              <button
-                type="button"
-                onClick={async () => {
-                  const newState = !registrationsOpen;
-                  setRegistrationsOpen(newState);
-                  const updated = await saveEventSettings({
-                    registrationsOpen: newState,
-                    maxCapacity: Math.max(1, Number(maxCapacity) || 1),
-                    registrationFee: Math.max(0, Number(registrationFee) || 0)
-                  });
-                  setSettings(updated);
-                  setShowSavedToast(true);
-                  setTimeout(() => setShowSavedToast(false), 3000);
-                  if (onSettingsChanged) onSettingsChanged(updated);
-                }}
-                className={`w-14 h-8 rounded-full transition-colors relative p-1 cursor-pointer focus:outline-none shrink-0 ${
-                  registrationsOpen 
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30' 
-                    : 'bg-zinc-800 border border-zinc-700'
-                }`}
-                aria-label="Toggle registrations status"
-              >
-                <motion.div
-                  animate={{ x: registrationsOpen ? 24 : 0 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                  className="w-6 h-6 rounded-full bg-white shadow-md flex items-center justify-center text-zinc-900"
+              {isDraft && onActivateEvent && !isReadOnly && (
+                <button
+                  type="button"
+                  onClick={onActivateEvent}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold transition-all cursor-pointer shadow-md shadow-emerald-950 flex items-center gap-1.5"
                 >
-                  {registrationsOpen ? (
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-zinc-400" />
-                  )}
-                </motion.div>
-              </button>
+                  <Rocket className="w-3.5 h-3.5" />
+                  <span>Activate Event</span>
+                </button>
+              )}
+
+              {!isDraft && (
+                <span className="text-[11px] text-zinc-500 font-mono">
+                  {status === 'ENDED' ? 'Read-only archived' : 'Active configuration'}
+                </span>
+              )}
             </div>
+          </div>
+        </div>
+      </div>
 
-            {/* Control 2: Maximum Registration Capacity */}
-            <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-indigo-400" />
-                    <label htmlFor="max-capacity-input" className="text-xs font-bold uppercase tracking-wider text-white cursor-pointer">
-                      Maximum Registration Capacity
-                    </label>
-                  </div>
-                  <p className="text-xs text-zinc-400">
-                    Hard ceiling for attendee enrollment before automatic "Sold Out" lock triggers.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    id="max-capacity-input"
-                    type="number"
-                    min="1"
-                    max="5000"
-                    value={maxCapacity}
-                    onChange={(e) => setMaxCapacity(Math.max(1, parseInt(e.target.value) || 0))}
-                    className="w-28 px-3 py-2 rounded-xl bg-zinc-900/90 border border-white/15 text-white font-mono text-sm text-right focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                  />
-                  <span className="text-xs text-zinc-400 font-mono">Seats</span>
-                </div>
-              </div>
-
-              {/* Quick Preset Buttons */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/5">
-                <span className="text-[11px] font-mono text-zinc-500 mr-1">Quick Presets:</span>
-                {[5, 100, 250, 500, 750, 1000].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setMaxCapacity(preset)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
-                      maxCapacity === preset 
-                        ? 'bg-indigo-600 text-white font-bold' 
-                        : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {preset === 5 ? '5 (Test Sold-Out)' : preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Control 3: Registration Fee */}
-            <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <IndianRupee className="w-4 h-4 text-pink-400" />
-                    <label htmlFor="reg-fee-input" className="text-xs font-bold uppercase tracking-wider text-white cursor-pointer">
-                      Base Registration Fee
-                    </label>
-                  </div>
-                  <p className="text-xs text-zinc-400">
-                    Standard baseline registration fee used across single pass configurations.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-zinc-400 font-mono">₹</span>
-                  <input
-                    id="reg-fee-input"
-                    type="number"
-                    min="0"
-                    max="10000"
-                    step="10"
-                    value={registrationFee}
-                    onChange={(e) => setRegistrationFee(Math.max(0, parseInt(e.target.value) || 0))}
-                    className="w-28 px-3 py-2 rounded-xl bg-zinc-900/90 border border-white/15 text-white font-mono text-sm text-right focus:outline-none focus:ring-2 focus:ring-pink-500/50"
-                  />
-                  <span className="text-xs text-zinc-400 font-mono">INR</span>
-                </div>
-              </div>
-
-              {/* Quick Fee Presets */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/5">
-                <span className="text-[11px] font-mono text-zinc-500 mr-1">Fee Presets:</span>
-                {[0, 199, 249, 299, 399, 499].map((fee) => (
-                  <button
-                    key={fee}
-                    type="button"
-                    onClick={() => setRegistrationFee(fee)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
-                      registrationFee === fee 
-                        ? 'bg-pink-600 text-white font-bold' 
-                        : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {fee === 0 ? 'Free (₹0)' : `₹${fee}`}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Actions Toolbar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-white/10">
-              <button
-                type="button"
-                onClick={handleReset}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 text-xs font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset to Defaults</span>
-              </button>
-
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                type="submit"
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white text-xs font-bold uppercase tracking-wider font-mono shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                <span>Save Event Settings</span>
-              </motion.button>
-            </div>
-          </form>
+      {/* SECTION 2: EVENT GENERAL CONFIGURATION */}
+      <form onSubmit={handleSaveSettings} className="p-6 rounded-2xl bg-zinc-900/80 border border-zinc-800 shadow-xl space-y-6">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+          <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-white flex items-center gap-2">
+            <Sliders className="w-4 h-4 text-indigo-400" />
+            <span>GENERAL EVENT SETTINGS</span>
+          </h3>
+          {!isReadOnly && (
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs font-mono transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-indigo-950 disabled:opacity-50"
+            >
+              {isSaving ? (
+                <span>Saving...</span>
+              ) : saveSuccess ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-300" />
+                  <span>Saved!</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" />
+                  <span>Save Settings</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
-        {/* Right 1 Col: Live Capacity Diagnostics Card */}
-        <div className="space-y-6">
-          <div className="rounded-3xl glass-panel border border-white/10 p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white">
-                Live Capacity Meter
-              </h4>
-              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                isSoldOut 
-                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' 
-                  : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
-              }`}>
-                {isSoldOut ? "SOLD OUT" : `${100 - capacityPercent}% Available`}
-              </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">Event Name *</label>
+            <input
+              type="text"
+              name="eventName"
+              disabled={isReadOnly}
+              value={formData.eventName}
+              onChange={handleInputChange}
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">Tagline</label>
+            <input
+              type="text"
+              name="tagline"
+              disabled={isReadOnly}
+              value={formData.tagline}
+              onChange={handleInputChange}
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">Event Date</label>
+            <input
+              type="text"
+              name="eventDate"
+              disabled={isReadOnly}
+              value={formData.eventDate}
+              onChange={handleInputChange}
+              placeholder="e.g. 2026-10-15"
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">Venue Name</label>
+            <input
+              type="text"
+              name="venue"
+              disabled={isReadOnly}
+              value={formData.venue}
+              onChange={handleInputChange}
+              placeholder="e.g. Main Auditorium"
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">Capacity Limit *</label>
+            <input
+              type="number"
+              name="registrationLimit"
+              disabled={isReadOnly}
+              value={formData.registrationLimit}
+              onChange={handleInputChange}
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">Fee per Member (₹) *</label>
+            <input
+              type="number"
+              name="feePerMember"
+              disabled={isReadOnly}
+              value={formData.feePerMember}
+              onChange={handleInputChange}
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 font-semibold mb-1">UPI ID for Payments</label>
+            <input
+              type="text"
+              name="upiId"
+              disabled={isReadOnly}
+              value={formData.upiId}
+              onChange={handleInputChange}
+              placeholder="e.g. pixelit@upi"
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+            />
+          </div>
+
+          {/* UPI QR Code Image Uploader */}
+          <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3 md:col-span-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-zinc-200 font-semibold font-mono text-xs flex items-center gap-1.5">
+                <QrCode className="w-4 h-4 text-indigo-400" />
+                <span>UPI Payment QR Code Image (Displays on User Registration Page)</span>
+              </label>
+              {eventSettings.qrCode?.url && (
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
+                  ● ACTIVE ON PUBLIC REGISTRATION PAGE
+                </span>
+              )}
             </div>
 
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-mono">
-                <span className="text-zinc-400">Total Enrolled:</span>
-                <span className="text-white font-bold">{totalRegistrations} delegates</span>
-              </div>
-              <div className="flex justify-between text-xs font-mono">
-                <span className="text-zinc-400">Max Capacity Cap:</span>
-                <span className="text-white font-bold">{maxCapacity} seats</span>
-              </div>
-              <div className="flex justify-between text-xs font-mono">
-                <span className="text-zinc-400">Remaining Slots:</span>
-                <span className={`font-bold ${isSoldOut ? 'text-rose-400' : 'text-emerald-400'}`}>
-                  {Math.max(0, maxCapacity - totalRegistrations)} slots
-                </span>
+            <div className="flex flex-col sm:flex-row items-center gap-4 pt-1">
+              {/* QR Image Preview */}
+              <div className="w-28 h-28 rounded-xl border border-zinc-800 bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden relative group shadow-md">
+                {qrPreview || eventSettings.qrCode?.url ? (
+                  <img
+                    src={qrPreview || eventSettings.qrCode.url}
+                    alt="UPI QR Code"
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <div className="text-center p-2">
+                    <QrCode className="w-8 h-8 text-zinc-400 mx-auto mb-1" />
+                    <span className="text-[10px] text-zinc-500 block font-mono">No QR Image</span>
+                  </div>
+                )}
               </div>
 
-              {/* Visual Progress Bar */}
-              <div className="w-full h-3 bg-zinc-900 rounded-full overflow-hidden p-0.5 border border-white/10 mt-3">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${capacityPercent}%` }}
-                  transition={{ duration: 0.5, ease: "easeOut" }}
-                  className={`h-full rounded-full ${
-                    isSoldOut 
-                      ? 'bg-rose-500' 
-                      : capacityPercent > 80 
-                      ? 'bg-amber-500' 
-                      : 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500'
-                  }`}
+              {/* Upload & Action Controls */}
+              <div className="space-y-2 flex-1 w-full text-xs font-mono">
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isReadOnly || isUploadingQr}
+                  onChange={handleQrFileChange}
+                  className="w-full p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs focus:outline-none file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-800 file:text-zinc-200 hover:file:bg-zinc-700 cursor-pointer disabled:opacity-50"
                 />
-              </div>
-            </div>
 
-            {isSoldOut && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
-                <span>
-                  Sold out threshold active! New attendees attempting registration will be blocked.
-                </span>
-              </div>
-            )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {qrFile && !isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={handleUploadQrCode}
+                      disabled={isUploadingQr}
+                      className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shadow-md shadow-indigo-950"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{isUploadingQr ? 'Uploading QR Image...' : 'Upload & Publish QR Code'}</span>
+                    </button>
+                  )}
 
-            {!registrationsOpen && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
-                <span>
-                  Registrations are manually paused. The public registration page is currently displaying the closed empty state.
-                </span>
-              </div>
-            )}
+                  {eventSettings.qrCode?.url && !isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteQrCode}
+                      className="px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-800/50 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove QR Image</span>
+                    </button>
+                  )}
+                </div>
 
-            <div className="pt-3 border-t border-white/5 text-[11px] text-zinc-500 space-y-1 font-mono">
-              <div>Storage Key: pixelit_event_settings</div>
-              <div>Last Synced: {settings.updatedAt ? new Date(settings.updatedAt).toLocaleTimeString() : 'Current session'}</div>
+                <p className="text-[11px] text-zinc-400 leading-relaxed pt-1">
+                  Selecting and uploading a QR Code image here automatically displays it to attendees in Step 3 (Payment Proof Submission) on the public registration page.
+                </p>
+              </div>
             </div>
           </div>
+
+          {/* Registration Mode Configuration */}
+          <div className="md:col-span-2 p-4 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3 font-mono text-xs">
+            <label className="block text-zinc-200 font-semibold">Registration Mode</label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isReadOnly}
+                onClick={() => setFormData(prev => ({ ...prev, registrationMode: 'SOLO', minTeamSize: 1, maxTeamSize: 1 }))}
+                className={`flex-1 py-2 px-3 rounded-xl border text-xs font-bold font-mono transition-all cursor-pointer disabled:opacity-50 ${
+                  formData.registrationMode === 'SOLO'
+                    ? 'bg-indigo-600 border-indigo-500 text-white shadow-md'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                }`}
+              >
+                SOLO (1 Participant)
+              </button>
+              <button
+                type="button"
+                disabled={isReadOnly}
+                onClick={() => setFormData(prev => ({
+                  ...prev,
+                  registrationMode: 'TEAM',
+                  minTeamSize: prev.minTeamSize < 2 ? 2 : prev.minTeamSize,
+                  maxTeamSize: prev.maxTeamSize < 2 ? 5 : prev.maxTeamSize
+                }))}
+                className={`flex-1 py-2 px-3 rounded-xl border text-xs font-bold font-mono transition-all cursor-pointer disabled:opacity-50 ${
+                  formData.registrationMode === 'TEAM'
+                    ? 'bg-indigo-600 border-indigo-500 text-white shadow-md'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                }`}
+              >
+                TEAM (Multiple Members)
+              </button>
+            </div>
+
+            {formData.registrationMode === 'SOLO' ? (
+              <p className="text-[11px] text-zinc-400 italic">
+                Solo Event Mode: Registration collects exactly 1 participant per registration.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div>
+                  <label className="block text-zinc-400 font-semibold mb-1">Min Team Size (≥ 2)</label>
+                  <input
+                    type="number"
+                    name="minTeamSize"
+                    min="2"
+                    disabled={isReadOnly}
+                    value={formData.minTeamSize}
+                    onChange={(e) => {
+                      const val = Math.max(2, Number(e.target.value) || 2);
+                      setFormData(prev => ({
+                        ...prev,
+                        minTeamSize: val,
+                        maxTeamSize: Math.max(val, prev.maxTeamSize)
+                      }));
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-zinc-400 font-semibold mb-1">Max Team Size (≥ Min)</label>
+                  <input
+                    type="number"
+                    name="maxTeamSize"
+                    min={formData.minTeamSize || 2}
+                    disabled={isReadOnly}
+                    value={formData.maxTeamSize}
+                    onChange={(e) => {
+                      const val = Math.max(Number(formData.minTeamSize) || 2, Number(e.target.value) || 2);
+                      setFormData(prev => ({ ...prev, maxTeamSize: val }));
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-zinc-400 font-semibold mb-1">Event Description</label>
+            <textarea
+              name="eventDescription"
+              rows={3}
+              disabled={isReadOnly}
+              value={formData.eventDescription}
+              onChange={handleInputChange}
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+            />
+          </div>
+        </div>
+      </form>
+
+      {/* SECTION 3: WHATSAPP GROUPS */}
+      <div className="p-6 rounded-2xl bg-zinc-900/80 border border-zinc-800 shadow-xl space-y-4">
+        <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-white">WHATSAPP COMMUNICATION GROUPS</h3>
+
+        {!isReadOnly && (
+          <form onSubmit={handleAddWhatsappGroup} className="flex gap-2 text-xs font-mono">
+            <input
+              type="text"
+              placeholder="Group Name (e.g. Official WhatsApp Group 1)"
+              value={newGroup.name}
+              onChange={(e) => setNewGroup(prev => ({ ...prev, name: e.target.value }))}
+              className="flex-1 p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+            />
+            <input
+              type="url"
+              placeholder="https://chat.whatsapp.com/..."
+              value={newGroup.url}
+              onChange={(e) => setNewGroup(prev => ({ ...prev, url: e.target.value }))}
+              className="flex-1 p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+            >
+              Add Group
+            </button>
+          </form>
+        )}
+
+        <div className="space-y-2">
+          {(eventSettings.whatsappGroups || []).map((grp) => (
+            <div key={grp._id} className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-between text-xs font-mono">
+              <div>
+                <span className="font-bold text-white">{grp.name}</span>
+                <span className="text-zinc-500 block text-[10px]">{grp.url}</span>
+              </div>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteWhatsappGroup(grp._id)}
+                  className="p-1.5 text-red-400 hover:bg-zinc-900 rounded"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       </div>
     </div>

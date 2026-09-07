@@ -1,4 +1,7 @@
-require('dotenv').config();
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+const dns = require('dns');
+try { dns.setServers(['8.8.8.8', '1.1.1.1']); } catch(e) {}
+if (dns.setDefaultResultOrder) dns.setDefaultResultOrder('ipv4first');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const Admin = require('./models/Admin');
@@ -15,29 +18,24 @@ const seedAdmin = async () => {
     await mongoose.connect(mongoURI);
     console.log(`Connected to MongoDB at: ${mongoose.connection.name}`);
 
-    // Check if admin already exists
-    const existingAdmin = await Admin.findOne({ username: 'admin' });
-    if (existingAdmin) {
-      console.log('Admin user already exists. You can log in with username "admin".');
-      process.exit(0);
-    }
+    // Target admin credentials
+    const targetUsername = 'Pixelit';
+    const targetPassword = 'Pix90';
 
-    // Hash a default password
+    // Hash the password
     const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash('admin123', salt);
+    const passwordHash = await bcrypt.hash(targetPassword, salt);
 
-    // Create the admin user
-    const admin = new Admin({
-      username: 'admin',
-      passwordHash: passwordHash,
-      role: 'admin'
-    });
+    // Upsert the admin user
+    const admin = await Admin.findOneAndUpdate(
+      { $or: [{ username: 'Pixelit' }, { username: 'admin' }] },
+      { username: targetUsername, passwordHash: passwordHash, role: 'admin' },
+      { upsert: true, new: true }
+    );
 
-    await admin.save();
-    console.log('Successfully created default admin user:');
-    console.log('Username: admin');
-    console.log('Password: admin123');
-    
+    console.log('Successfully configured admin user:');
+    console.log('Username: Pixelit');
+    console.log('Password: Pix90');
   } catch (error) {
     console.error('Error seeding admin:', error);
   } finally {

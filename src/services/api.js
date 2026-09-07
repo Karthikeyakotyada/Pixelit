@@ -36,6 +36,13 @@ async function request(endpoint, options = {}) {
     }
 
     if (!response.ok) {
+      if (response.status === 401) {
+        sessionStorage.removeItem('pixelit_admin_auth');
+        localStorage.removeItem('pixelit_admin_token');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('pixelit_auth_failed'));
+        }
+      }
       const error = new Error(data.error || data.message || 'API request failed');
       error.status = response.status;
       error.data = data;

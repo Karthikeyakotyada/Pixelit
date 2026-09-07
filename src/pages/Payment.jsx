@@ -18,7 +18,7 @@ import {
 import StepIndicator from '../components/StepIndicator';
 import { EVENT_DETAILS } from '../services/eventService';
 import { fileToBase64, validateTransactionId, simulatePaymentVerification } from '../services/paymentService';
-import { createRegistration, getLocalRegistrations } from '../services/registrationService';
+import { createRegistration } from '../services/registrationService';
 import PrimaryButton from '../components/PrimaryButton';
 import SecondaryButton from '../components/SecondaryButton';
 
@@ -65,15 +65,6 @@ export default function Payment() {
     const valResult = validateTransactionId(value);
     if (!valResult.valid) {
       return valResult.message;
-    }
-    // Check uniqueness against local storage mock records
-    const cleanTxn = value.trim().toUpperCase();
-    const existingRecords = getLocalRegistrations();
-    const isDuplicate = existingRecords.some(r => 
-      r.transactionId && r.transactionId.trim().toUpperCase() === cleanTxn
-    );
-    if (isDuplicate) {
-      return "This Transaction ID / UTR has already been submitted for another registration.";
     }
     return '';
   };
@@ -220,9 +211,22 @@ export default function Payment() {
     setUploadProgress(30);
     setTimeout(() => setUploadProgress(80), 180);
     setTimeout(() => {
-      setUploadProgress(100);
+      const rawSvgCode = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" fill="#09090b">
+          <rect width="400" height="400" rx="16" fill="#09090b" stroke="#3f3f46" stroke-width="2"/>
+          <circle cx="200" cy="110" r="36" fill="#4f46e5"/>
+          <path d="M187 110l9 9 18-18" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <text x="200" y="180" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="18">Payment Successful</text>
+          <text x="200" y="210" text-anchor="middle" fill="#a1a1aa" font-family="sans-serif" font-size="13">Paid to ${EVENT_DETAILS.upiId}</text>
+          <text x="200" y="255" text-anchor="middle" fill="#818cf8" font-family="sans-serif" font-weight="bold" font-size="28">₹${draft.amountPaid}</text>
+          <rect x="40" y="285" width="320" height="65" rx="8" fill="#18181b"/>
+          <text x="55" y="312" fill="#a1a1aa" font-family="sans-serif" font-size="11">UTR / Reference No:</text>
+          <text x="55" y="334" fill="#f4f4f5" font-family="monospace" font-weight="bold" font-size="13">${randomUtr}</text>
+        </svg>
+      `;
+      const autoFile = new File([rawSvgCode], `upi_receipt_${randomUtr.slice(0, 6)}.svg`, { type: 'image/svg+xml' });
+      setScreenshotFile(autoFile);
       setScreenshotPreview(mockReceipt);
-      setScreenshotFile({ name: `upi_receipt_${randomUtr.slice(0, 6)}.png`, size: 142000 });
       setIsUploadingScreenshot(false);
       setTouched({ transactionId: true, screenshot: true });
       setErrors({ transactionId: '', screenshot: '' });

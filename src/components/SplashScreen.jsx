@@ -3,12 +3,17 @@ import { motion } from 'framer-motion';
 
 export default function SplashScreen({ onComplete }) {
   useEffect(() => {
+    document.body.style.overflow = 'hidden';
     const timer = setTimeout(() => {
+      document.body.style.overflow = '';
       if (onComplete) onComplete();
     }, 2000);
 
-    return () => clearTimeout(timer);
-  }, [onComplete]);
+    return () => {
+      document.body.style.overflow = '';
+      clearTimeout(timer);
+    };
+  }, []);
 
   return (
     <motion.div
@@ -80,9 +85,6 @@ export default function SplashScreen({ onComplete }) {
             <h1 className="text-3xl sm:text-4xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-white via-indigo-100 to-zinc-200 font-sans drop-shadow-lg">
               PIXELIT
             </h1>
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold tracking-wider rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 shadow-sm shadow-indigo-500/20">
-              2026
-            </span>
           </div>
 
           <motion.p

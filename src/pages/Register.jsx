@@ -1,1029 +1,634 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import { 
   User, 
-  ArrowRight, 
   ArrowLeft, 
+  ArrowRight,
   AlertCircle, 
   CheckCircle2, 
-  Tag, 
   Users,
-  Loader2,
-  Lock,
-  ShieldAlert,
-  SearchCheck
+  Calendar,
+  MapPin,
+  Layers,
+  QrCode,
+  CreditCard,
+  ChevronDown,
+  MessageSquare,
+  ExternalLink
 } from 'lucide-react';
 import StepIndicator from '../components/StepIndicator';
-import TicketPassCard from '../components/TicketPassCard';
-import { 
-  DEPARTMENTS, 
-  YEARS_OF_STUDY, 
-  SECTIONS, 
-  GENDERS, 
-  EVENT_TRACKS, 
-  PROMO_CODES 
-} from '../services/eventService';
-import { getRegistrations, getLocalRegistrations } from '../services/registrationService';
-import { getEventSettings } from '../services/eventSettingsService';
-import PrimaryButton from '../components/PrimaryButton';
-import SecondaryButton from '../components/SecondaryButton';
+import { DEPARTMENTS, YEARS_OF_STUDY, GENDERS, RESIDENCE_TYPES, getPublicEventById, getPublicEvents } from '../services/eventService';
+import { createRegistration } from '../services/registrationService';
+
+const createEmptyMember = () => ({
+  name: '',
+  registerNumber: '',
+  department: '',
+  section: '',
+  year: '',
+  gender: 'Male',
+  residenceType: 'Day Scholar',
+  hostelName: '',
+  roomNumber: ''
+});
 
 export default function Register() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const trackParam = searchParams.get('track');
-  
-  // Track starts null by default so user chooses
-  const initialTrack = (trackParam && EVENT_TRACKS.some(t => t.id === trackParam)) 
-    ? trackParam 
-    : null;
+  const { eventId: urlEventId } = useParams();
 
-  const [eventSettings, setEventSettings] = useState({ registrationsOpen: true, maxCapacity: 500 });
-  const [currentEnrollment, setCurrentEnrollment] = useState(0);
+  const [currentStep, setCurrentStep] = useState(1);
+  const [eventData, setEventData] = useState(null);
+  const [allPublicEvents, setAllPublicEvents] = useState([]);
+  const [isLoadingEvent, setIsLoadingEvent] = useState(true);
+  const [showEventSelector, setShowEventSelector] = useState(false);
 
-  useEffect(() => {
-    const loadInitialData = async () => {
-      const settings = await getEventSettings();
-      setEventSettings(settings);
-      const regs = await getRegistrations();
-      setCurrentEnrollment(regs.length);
-    };
-    
-    loadInitialData();
-
-    const handleSettingsSync = async () => {
-      const settings = await getEventSettings();
-      setEventSettings(settings);
-      const regs = await getRegistrations();
-      setCurrentEnrollment(regs.length);
-    };
-
-    window.addEventListener('pixelit_settings_updated', handleSettingsSync);
-    window.addEventListener('storage', handleSettingsSync);
-    return () => {
-      window.removeEventListener('pixelit_settings_updated', handleSettingsSync);
-      window.removeEventListener('storage', handleSettingsSync);
-    };
-  }, []);
-
-  const isClosed = !eventSettings.registrationsOpen;
-  const isSoldOut = currentEnrollment >= eventSettings.maxCapacity;
-  const isRegistrationBlocked = isClosed || isSoldOut;
-
-  // Sub-step inside registration (1: Student Info, 2: Pass & Team Selection)
-  const [activeStep, setActiveStep] = useState(1);
-
-  // Form State containing all 8 PRD fields
   const [formData, setFormData] = useState({
-    fullName: '',
+    teamName: '',
+    leaderName: '',
     registerNumber: '',
-    email: '',
-    phone: '',
+    leaderEmail: '',
+    leaderPhone: '',
     department: '',
     section: '',
     year: '',
-    gender: '',
-    // Step 2 Fields
-    trackId: initialTrack,
-    participationType: 'Solo',
-    teamName: '',
-    promoCodeInput: '',
-    appliedPromo: null,
-    discountAmount: 0,
+    gender: 'Male',
+    residenceType: 'Day Scholar',
+    hostelName: '',
+    roomNumber: '',
+    transactionId: '',
+    paymentScreenshotFile: null
   });
 
-  // Touched state to trigger real-time inline validation feedback
-  const [touched, setTouched] = useState({});
-  const [errors, setErrors] = useState({});
-  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [shakeKey, setShakeKey] = useState(0);
+  const [selectedTeamSize, setSelectedTeamSize] = useState(2);
+  const [teamMembers, setTeamMembers] = useState(() => Array.from({ length: 10 }, createEmptyMember));
 
-  // Real-time inline field validator
-  const validateField = (name, value, currentData = formData) => {
-    switch (name) {
-      case 'fullName':
-        if (!value || !value.trim?.()) return "Full name is required.";
-        if (value.trim?.().length < 2) return "Name must be at least 2 characters.";
-        if (!/^[a-zA-Z\s.'-]+$/.test(value.trim?.() || '')) return "Enter a valid student name (letters only).";
-        return '';
-      case 'registerNumber': {
-        const trimmed = value ? value.trim?.()?.toUpperCase() : '';
-        if (!trimmed) return "Register Number is required.";
-        if (trimmed.length < 4) return "Register number must be at least 4 characters.";
-        if (trimmed.length > 14) return "Register number cannot exceed 14 characters/digits.";
-        // LocalStorage simulation: check for existing register number
-        const existingRecords = getLocalRegistrations();
-        const isDuplicateReg = existingRecords.some(r => 
-          r.registerNumber && r.registerNumber.trim().toUpperCase() === trimmed
-        );
-        if (isDuplicateReg) {
-          return "This Register Number is already registered for Pixelit 2026.";
-        }
-        return '';
-      }
-      case 'email': {
-        const trimmed = value ? value.trim?.()?.toLowerCase() : '';
-        if (!trimmed) return "Institutional email address is required.";
-        const kluEmailRegex = /^[a-zA-Z0-9._%+-]+@klu\.ac\.in$/i;
-        if (!kluEmailRegex.test(trimmed)) {
-          return "Only institutional email addresses ending in @klu.ac.in are allowed (e.g., 997365244@klu.ac.in).";
-        }
-        // LocalStorage simulation: check for existing institutional email
-        const existingRecords = getLocalRegistrations();
-        const isDuplicateEmail = existingRecords.some(r => 
-          r.email && r.email.trim().toLowerCase() === trimmed
-        );
-        if (isDuplicateEmail) {
-          return "This institutional email is already associated with an existing registration.";
-        }
-        return '';
-      }
-      case 'phone': {
-        const digits = value?.replace?.(/\D/g, '') || '';
-        if (!digits) return "Phone number is required.";
-        if (digits.length !== 10) return "Phone number must be exactly 10 digits.";
-        return '';
-      }
-      case 'department':
-        if (!value) return "Please select your department.";
-        return '';
-      case 'section':
-        if (!value) return "Please select your section.";
-        return '';
-      case 'year':
-        if (!value) return "Please select your year of study.";
-        return '';
-      case 'gender':
-        if (!value) return "Please select gender.";
-        return '';
-      case 'teamName':
-        if (currentData.participationType === 'Team') {
-          if (!value || !value.trim?.()) return "Team name is required for team participation.";
-          if (value.trim?.().length < 2) return "Team name must be at least 2 characters.";
-        }
-        return '';
-      default:
-        return '';
-    }
+  const [screenshotPreview, setScreenshotPreview] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState('');
+
+  const selectEvent = (evt) => {
+    setEventData(evt);
+    setShowEventSelector(false);
+    const mode = evt?.registrationMode || 'SOLO';
+    const minS = mode === 'SOLO' ? 1 : Math.max(2, Number(evt?.minTeamSize) || 2);
+    setSelectedTeamSize(minS);
   };
 
-  // Handle Input Changes with immediate live validation
+  useEffect(() => {
+    const loadEvent = async () => {
+      setIsLoadingEvent(true);
+      const events = await getPublicEvents();
+      setAllPublicEvents(events || []);
+
+      let targetId = urlEventId;
+      if (!targetId && events && events.length > 0) {
+        targetId = events[0]._id || events[0].id;
+      }
+
+      if (targetId) {
+        const found = events?.find(e => (e._id || e.id) === targetId);
+        if (found) {
+          selectEvent(found);
+        } else {
+          const evt = await getPublicEventById(targetId);
+          if (evt) selectEvent(evt);
+        }
+      }
+
+      if (!urlEventId && events && events.length > 1) {
+        setShowEventSelector(true);
+      }
+      setIsLoadingEvent(false);
+    };
+    loadEvent();
+  }, [urlEventId]);
+
+  const registrationMode = eventData?.registrationMode || 'SOLO';
+  const minTeamSize = registrationMode === 'SOLO' ? 1 : Math.max(2, Number(eventData?.minTeamSize) || 2);
+  const maxTeamSize = registrationMode === 'SOLO' ? 1 : Math.max(minTeamSize, Number(eventData?.maxTeamSize) || minTeamSize);
+  const isFixedTeamSize = minTeamSize === maxTeamSize;
+  const currentTeamSize = registrationMode === 'SOLO' ? 1 : selectedTeamSize;
+
+  const isClosed = !eventData || eventData.status !== 'ACTIVE' || eventData.registrationStatus !== 'OPEN';
+  const isSoldOut = eventData && eventData.registeredCount >= eventData.registrationLimit;
+
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => {
-      const updated = { ...prev, [name]: value };
-      if (touched[name]) {
-        const err = validateField(name, value, updated);
-        setErrors(errPrev => ({ ...errPrev, [name]: err }));
-      }
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleMemberChange = (index, field, value) => {
+    setTeamMembers(prev => {
+      const updated = [...prev];
+      updated[index] = { ...updated[index], [field]: value };
       return updated;
     });
   };
 
-  // Handle onBlur for instant inline validation state
-  const handleBlur = (e) => {
-    const { name, value } = e.target;
-    setTouched(prev => ({ ...prev, [name]: true }));
-    const err = validateField(name, value, formData);
-    setErrors(prev => ({ ...prev, [name]: err }));
-  };
-
-  // Full validation for Step 1 PRD Fields
-  const validateStep1 = () => {
-    const fieldsToValidate = [
-      'fullName', 
-      'registerNumber', 
-      'email', 
-      'phone', 
-      'department', 
-      'section', 
-      'year', 
-      'gender'
-    ];
-    const newErrors = {};
-    const newTouched = { ...touched };
-
-    fieldsToValidate.forEach(field => {
-      newTouched[field] = true;
-      const errorMsg = validateField(field, formData[field]);
-      if (errorMsg) {
-        newErrors[field] = errorMsg;
-      }
-    });
-
-    setTouched(newTouched);
-    setErrors(newErrors);
-
-    const isValid = Object.keys(newErrors).length === 0;
-    if (!isValid) {
-      setShakeKey(prev => prev + 1);
-      const firstInvalidField = fieldsToValidate.find(field => newErrors[field]);
-      if (firstInvalidField) {
-        setTimeout(() => {
-          const el = document.getElementById(`field-${firstInvalidField}`);
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            el.focus();
-          }
-        }, 60);
-      }
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setFormData(prev => ({ ...prev, paymentScreenshotFile: file }));
+      setScreenshotPreview(URL.createObjectURL(file));
     }
-
-    return isValid;
   };
 
-  // Selected Track calculation
-  const selectedTrack = formData.trackId ? EVENT_TRACKS.find(t => t.id === formData.trackId) : null;
-  const basePrice = selectedTrack ? selectedTrack.price : 0;
+  const unitFee = eventData?.feePerMember || 200;
+  const totalAmount = unitFee * currentTeamSize;
 
-  // Auto-scroll handler on track selection
-  const handleTrackSelect = (trackId) => {
-    setFormData(prev => ({ ...prev, trackId }));
-    setErrors(prev => ({ ...prev, trackId: '' }));
-
-    setTimeout(() => {
-      const proceedBtn = document.getElementById('proceed-to-payment-btn');
-      if (proceedBtn) {
-        proceedBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 120);
-  };
-
-  // Coupon application logic
-  const handleApplyPromo = () => {
-    const code = formData.promoCodeInput.trim().toUpperCase();
-    if (!code) {
-      setErrors(prev => ({ ...prev, promo: "Enter a coupon code." }));
-      return;
-    }
-
-    if (!selectedTrack) {
-      setErrors(prev => ({ ...prev, promo: "Please select an event track first." }));
-      return;
-    }
-
-    setIsApplyingPromo(true);
-    setErrors(prev => ({ ...prev, promo: '' }));
-
-    setTimeout(() => {
-      const promo = PROMO_CODES[code];
-      if (promo) {
-        let discount = 0;
-        if (promo.type === 'percent') {
-          discount = (basePrice * promo.value) / 100;
-        } else if (promo.type === 'flat') {
-          discount = Math.min(promo.value, basePrice);
-        }
-        setFormData(prev => ({
-          ...prev,
-          appliedPromo: { code, ...promo },
-          discountAmount: discount
-        }));
-        setErrors(prev => ({ ...prev, promo: '' }));
-      } else {
-        setErrors(prev => ({ ...prev, promo: "Invalid coupon code. Try PIXELIT20 or EARLYBIRD." }));
-      }
-      setIsApplyingPromo(false);
-    }, 350);
-  };
-
-  const handleRemovePromo = () => {
-    setFormData(prev => ({
-      ...prev,
-      appliedPromo: null,
-      discountAmount: 0,
-      promoCodeInput: ''
-    }));
-  };
-
-  const finalAmount = selectedTrack ? Math.max(0, basePrice - (formData.discountAmount || 0)) : 0;
-
-  // Proceed to Step 2
-  const handleNextStep = (e) => {
+  const handleProceedToPayment = (e) => {
     e.preventDefault();
-    if (validateStep1()) {
-      setIsSubmitting(true);
-      setTimeout(() => {
-        setIsSubmitting(false);
-        setActiveStep(2);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 200);
-    }
-  };
+    setServerError('');
 
-  // Final Submit
-  const handleProceedToPayment = () => {
-    if (!formData.trackId || !selectedTrack) {
-      setErrors(prev => ({ ...prev, trackId: "Please select an event track to proceed." }));
-      const trackSection = document.getElementById('track-selection-section');
-      if (trackSection) {
-        trackSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      return;
-    }
-
-    if (formData.participationType === 'Team' && selectedTrack.teamAllowed) {
-      const teamErr = validateField('teamName', formData.teamName, formData);
-      if (teamErr) {
-        setTouched(prev => ({ ...prev, teamName: true }));
-        setErrors(prev => ({ ...prev, teamName: teamErr }));
-        setShakeKey(prev => prev + 1);
-        setTimeout(() => {
-          const el = document.getElementById('field-teamName');
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            el.focus();
-          }
-        }, 60);
+    if (registrationMode === 'TEAM') {
+      if (!formData.teamName.trim()) {
+        setServerError('Team Name is required for Team registrations.');
         return;
       }
     }
 
-    setIsSubmitting(true);
+    if (!formData.leaderName.trim() || !formData.registerNumber.trim() || !formData.leaderEmail.trim() || !formData.leaderPhone.trim() || !formData.department || !formData.year) {
+      setServerError(`Please fill in all required credentials for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
+      return;
+    }
 
-    const registrationDraft = {
-      fullName: formData.fullName?.trim() || '',
-      registerNumber: formData.registerNumber?.trim()?.toUpperCase() || '',
-      email: formData.email?.trim() || '',
-      phone: formData.phone?.trim() || '',
-      department: formData.department,
-      section: formData.section,
-      year: formData.year,
-      gender: formData.gender,
-      trackId: selectedTrack.id,
-      trackTitle: selectedTrack.title,
-      participationType: formData.participationType,
-      teamName: formData.teamName?.trim() || null,
-      basePrice: basePrice,
-      discountApplied: formData.discountAmount,
-      promoCode: formData.appliedPromo ? formData.appliedPromo.code : null,
-      amountPaid: finalAmount,
-    };
+    if (formData.residenceType === 'Hosteller') {
+      if (!formData.hostelName.trim() || !formData.roomNumber.trim()) {
+        setServerError(`Please specify Hostel Name and Room Number for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
+        return;
+      }
+    }
 
-    setTimeout(() => {
-      navigate('/payment', { state: { registrationDraft } });
-    }, 200);
+    if (registrationMode === 'TEAM') {
+      const neededMembersCount = currentTeamSize - 1;
+      for (let i = 0; i < neededMembersCount; i++) {
+        const m = teamMembers[i];
+        if (!m.name.trim() || !m.registerNumber.trim() || !m.department || !m.year) {
+          setServerError(`Please fill in all required credentials for Team Member ${i + 1}.`);
+          return;
+        }
+        if (m.residenceType === 'Hosteller' && (!m.hostelName.trim() || !m.roomNumber.trim())) {
+          setServerError(`Please specify Hostel Name and Room Number for Team Member ${i + 1}.`);
+          return;
+        }
+      }
+    }
+
+    setCurrentStep(2);
   };
 
-  // Enforce Registration Status & Capacity Limits
-  if (isRegistrationBlocked) {
+  const handleProceedToProof = () => {
+    setServerError('');
+    setCurrentStep(3);
+  };
+
+  const handleSubmitRegistration = async (e) => {
+    e.preventDefault();
+    if (isClosed || isSoldOut) return;
+    if (!formData.transactionId.trim() || !formData.paymentScreenshotFile) {
+      setServerError('Transaction ID and Payment Screenshot are required.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setServerError('');
+
+    try {
+      const formPayload = new FormData();
+      formPayload.append('eventId', eventData._id || eventData.id);
+      formPayload.append('registrationMode', registrationMode);
+
+      if (registrationMode === 'SOLO') {
+        formPayload.append('teamSize', '1');
+        formPayload.append('teamName', `Solo-${formData.registerNumber.trim().toUpperCase()}`);
+        formPayload.append('members', JSON.stringify([]));
+      } else {
+        formPayload.append('teamSize', String(currentTeamSize));
+        formPayload.append('teamName', formData.teamName.trim());
+
+        const activeMembers = teamMembers.slice(0, currentTeamSize - 1).map(m => ({
+          name: m.name.trim(),
+          registerNumber: m.registerNumber.trim().toUpperCase(),
+          department: m.department,
+          section: m.section?.trim().toUpperCase() || 'N/A',
+          year: m.year,
+          gender: m.gender || 'Male',
+          residenceType: m.residenceType || 'Day Scholar',
+          hostelName: m.residenceType === 'Hosteller' ? m.hostelName.trim() : '',
+          roomNumber: m.residenceType === 'Hosteller' ? m.roomNumber.trim() : ''
+        }));
+        formPayload.append('members', JSON.stringify(activeMembers));
+      }
+
+      formPayload.append('leaderName', formData.leaderName.trim());
+      formPayload.append('registerNumber', formData.registerNumber.trim().toUpperCase());
+      formPayload.append('leaderEmail', formData.leaderEmail.trim().toLowerCase());
+      formPayload.append('leaderPhone', formData.leaderPhone.trim());
+      formPayload.append('department', formData.department);
+      formPayload.append('section', formData.section?.trim().toUpperCase() || 'N/A');
+      formPayload.append('year', formData.year);
+      formPayload.append('gender', formData.gender || 'Male');
+      formPayload.append('residenceType', formData.residenceType || 'Day Scholar');
+      if (formData.residenceType === 'Hosteller') {
+        formPayload.append('hostelName', formData.hostelName.trim());
+        formPayload.append('roomNumber', formData.roomNumber.trim());
+      }
+
+      formPayload.append('transactionId', formData.transactionId.trim());
+      formPayload.append('paymentScreenshot', formData.paymentScreenshotFile);
+
+      await createRegistration(formPayload);
+      const regNum = formData.registerNumber.trim().toUpperCase();
+      navigate('/verify-status', { state: { registerNumber: regNum } });
+    } catch (err) {
+      setServerError(err.message || 'Registration failed. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isLoadingEvent) return <div className="min-h-[70vh] flex items-center justify-center p-8 text-zinc-400">Loading Event Details...</div>;
+
+  if (showEventSelector && allPublicEvents.length > 0) {
     return (
-      <div className="min-h-[75vh] flex items-center justify-center px-4 sm:px-6 lg:px-8 py-16 text-zinc-100">
-        <motion.div
-          initial={{ opacity: 0, y: 25, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
-          className="w-full max-w-xl text-center"
-        >
-          <div className="rounded-3xl glass-panel border-gradient-glow p-8 sm:p-12 shadow-2xl relative overflow-hidden">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-rose-500 to-indigo-600 p-0.5 mx-auto mb-6 shadow-xl flex items-center justify-center">
-              <div className="w-full h-full bg-zinc-950 rounded-[14px] flex items-center justify-center text-rose-400">
-                <Lock className="w-8 h-8" />
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-mono font-semibold mb-3">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{isClosed ? "Registrations Paused" : "Capacity Limit Reached"}</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight font-sans mb-3">
-              {isClosed ? "Registrations Currently Closed" : "Pixelit 2026 Sold Out"}
-            </h1>
-
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-md mx-auto mb-8">
-              {isClosed 
-                ? "The conclave administration has temporarily paused new attendee sign-ups for session scheduling. Please check back shortly or reach out to the leadership desk." 
-                : `All ${eventSettings.maxCapacity} delegate passes have been claimed across university departments. Spot registrations may open on conclave day depending on venue cancellations.`}
-            </p>
-
-            {/* Live Enrollment Meter */}
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 mb-8 max-w-sm mx-auto">
-              <div className="flex items-center justify-between text-xs font-mono text-zinc-400 mb-2">
-                <span>Enrolled Delegates</span>
-                <span className="text-white font-bold">{currentEnrollment} / {eventSettings.maxCapacity}</span>
-              </div>
-              <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-rose-500 via-purple-500 to-indigo-500 rounded-full"
-                  style={{ width: `${Math.min(100, (currentEnrollment / eventSettings.maxCapacity) * 100)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Action CTAs */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs">
-              <Link
-                to="/verify-status"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white text-zinc-950 font-bold hover:bg-zinc-200 transition-colors cursor-pointer"
-              >
-                <SearchCheck className="w-4 h-4" />
-                <span>Verify Existing Registration</span>
-              </Link>
-
-              <Link
-                to="/"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-300 font-semibold transition-colors cursor-pointer"
-              >
-                <span>Return to Overview</span>
-              </Link>
-            </div>
+      <div className="min-h-screen pb-24 text-zinc-100">
+        <div className="max-w-4xl mx-auto px-4 pt-10 space-y-6">
+          <div className="text-center space-y-2">
+            <span className="px-3 py-1 rounded-full text-[11px] font-mono font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 inline-block uppercase">Available Active Conclaves</span>
+            <h1 className="text-3xl font-extrabold text-white font-mono uppercase tracking-tight">Select Event to Register</h1>
+            <p className="text-xs text-zinc-400 max-w-md mx-auto">Multiple events are accepting registrations. Select an event below to proceed.</p>
           </div>
-        </motion.div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {allPublicEvents.map((evt) => (
+              <div key={evt._id || evt.id} onClick={() => selectEvent(evt)} className="p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 hover:border-indigo-500/50 cursor-pointer transition-all space-y-3 shadow-lg hover:shadow-indigo-950/40">
+                <div className="flex justify-between items-start">
+                  <h3 className="font-extrabold text-white text-base font-mono uppercase">{evt.eventName}</h3>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">{evt.registrationMode === 'TEAM' ? `TEAM (${evt.minTeamSize}-${evt.maxTeamSize})` : 'SOLO'}</span>
+                </div>
+                {evt.tagline && <p className="text-xs text-zinc-400 line-clamp-2">{evt.tagline}</p>}
+                <div className="flex items-center justify-between text-xs font-mono pt-2 border-t border-zinc-800 text-zinc-400">
+                  <span>Fee: ₹{evt.feePerMember}/member</span>
+                  <span className="text-indigo-400 font-bold">Select Event →</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
 
+  const tracks = (eventData?.tracks || []).filter(t => !t.isArchived);
+
   return (
-    <div className="min-h-screen pb-24 text-zinc-100">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        <StepIndicator currentStep={activeStep === 1 ? 1 : 2} />
-
-        {/* Page Header */}
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20 inline-block mb-2 shadow-sm">
-            {activeStep === 1 ? "Step 1 of 4: Student Credentials" : "Step 2 of 4: Event Track Selection"}
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
-            {activeStep === 1 ? "Student Registration" : "Select Pass & Track"}
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-2">
-            {activeStep === 1 
-              ? "Provide your university credentials to register for Pixelit 2026."
-              : "Choose an event track. Selecting any pass smoothly scrolls to confirmation."}
-          </p>
-        </div>
-
-        {/* Multi-step Form Content */}
-        <div className="max-w-3xl mx-auto">
-          {activeStep === 1 ? (
-            /* STEP 1: Floating Label Interactive Form */
-            <motion.form
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              onSubmit={handleNextStep}
-              noValidate
-              className="p-7 sm:p-9 rounded-3xl glass-panel border-gradient-glow space-y-6 shadow-2xl"
-            >
-              <div className="flex items-center gap-2 pb-3 border-b border-white/10 text-xs font-bold text-white uppercase tracking-wider">
-                <User className="w-4 h-4 text-indigo-400" />
-                <span>Primary Student Credentials</span>
+    <div className="min-h-screen pb-24 text-zinc-100 selection:bg-indigo-500/30 selection:text-indigo-200">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+        <StepIndicator currentStep={currentStep} />
+        {eventData && (
+          <div className="p-6 rounded-3xl glass-panel border border-zinc-800/80 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className={`w-2.5 h-2.5 rounded-full ${isClosed || isSoldOut ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
+                <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider">{isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'CAPACITY REACHED' : 'REGISTRATION OPEN'}</span>
+                <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded bg-indigo-950 text-indigo-300 border border-indigo-800">{registrationMode === 'TEAM' ? `TEAM (${minTeamSize}–${maxTeamSize} MEMBERS)` : 'SOLO EVENT'}</span>
               </div>
-
-              {/* 1. Full Name & 2. Register Number (Floating Labels) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {/* 1. Full Name */}
+              {allPublicEvents.length > 1 && (
+                <button type="button" onClick={() => setShowEventSelector(true)} className="text-[11px] font-mono text-indigo-400 hover:underline cursor-pointer">Switch Event ({allPublicEvents.length} active)</button>
+              )}
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-mono uppercase tracking-tight">{eventData.eventName}</h1>
+            {eventData.tagline && <p className="text-xs text-zinc-400 font-sans">{eventData.tagline}</p>}
+            <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-zinc-400 pt-1">
+              {eventData.eventDate && <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-zinc-500" />{eventData.eventDate}</span>}
+              {eventData.venue && <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-zinc-500" />{eventData.venue}</span>}
+            </div>
+          </div>
+        )}
+        {serverError && (
+          <div className="p-4 bg-red-950/70 border border-red-800/80 rounded-2xl text-xs font-mono text-red-200 flex items-center gap-2.5 shadow-lg animate-shake">
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <span>{serverError}</span>
+          </div>
+        )}
+        {currentStep === 1 && (
+          <form onSubmit={handleProceedToPayment} className="p-6 sm:p-8 rounded-3xl glass-panel border border-zinc-800 space-y-6">
+            <h2 className="text-base font-bold font-mono text-white uppercase border-b border-zinc-800 pb-3 flex items-center gap-2">
+              <User className="w-4 h-4 text-indigo-400" />
+              <span>1. {registrationMode === 'TEAM' ? 'PARTICIPANT & TEAM DETAILS' : 'PARTICIPANT DETAILS'}</span>
+            </h2>
+            {registrationMode === 'TEAM' && (
+              <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-4 font-mono">
                 <div>
-                  <div className="relative">
-                    <input
-                      id="field-fullName"
-                      key={`fullName-${shakeKey}`}
-                      type="text"
-                      name="fullName"
-                      placeholder=" "
-                      value={formData.fullName}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      aria-invalid={touched.fullName && !!errors.fullName}
-                      aria-describedby={errors.fullName ? "fullName-error" : undefined}
-                      className={`peer w-full px-4 pt-6 pb-2 rounded-2xl bg-white/[0.04] border text-sm text-white placeholder-transparent focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all ${
-                        touched.fullName && errors.fullName 
-                          ? 'border-rose-500/60 shake-invalid focus:ring-rose-500/30' 
-                          : touched.fullName && !errors.fullName && formData.fullName
-                          ? 'border-emerald-500/60'
-                          : 'border-white/10'
-                      }`}
-                    />
-                    <label
-                      htmlFor="field-fullName"
-                      className="absolute left-4 top-2 text-[10px] font-mono uppercase font-semibold text-zinc-400 transition-all peer-placeholder-shown:top-4 peer-placeholder-shown:text-xs peer-placeholder-shown:text-zinc-500 peer-focus:top-2 peer-focus:text-[10px] peer-focus:text-indigo-400 pointer-events-none"
-                    >
-                      Full Name *
-                    </label>
-                    {touched.fullName && !errors.fullName && formData.fullName && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    )}
-                  </div>
-                  {touched.fullName && errors.fullName && (
-                    <p id="fullName-error" className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.fullName}</span>
-                    </p>
-                  )}
+                  <label className="block text-zinc-400 mb-1 font-semibold text-xs">Team Name *</label>
+                  <input type="text" name="teamName" required value={formData.teamName} onChange={handleChange} placeholder="e.g. CyberKnights" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white text-xs focus:outline-none focus:border-indigo-500" />
                 </div>
-
-                {/* 2. Register Number */}
-                <div>
-                  <div className="relative">
-                    <input
-                      id="field-registerNumber"
-                      key={`registerNumber-${shakeKey}`}
-                      type="text"
-                      name="registerNumber"
-                      placeholder=" "
-                      value={formData.registerNumber}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      aria-invalid={touched.registerNumber && !!errors.registerNumber}
-                      aria-describedby={errors.registerNumber ? "registerNumber-error" : undefined}
-                      className={`peer w-full px-4 pt-6 pb-2 rounded-2xl bg-white/[0.04] border uppercase font-mono text-sm text-white placeholder-transparent focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all ${
-                        touched.registerNumber && errors.registerNumber 
-                          ? 'border-rose-500/60 shake-invalid focus:ring-rose-500/30' 
-                          : touched.registerNumber && !errors.registerNumber && formData.registerNumber
-                          ? 'border-emerald-500/60'
-                          : 'border-white/10'
-                      }`}
-                    />
-                    <label
-                      htmlFor="field-registerNumber"
-                      className="absolute left-4 top-2 text-[10px] font-mono uppercase font-semibold text-zinc-400 transition-all peer-placeholder-shown:top-4 peer-placeholder-shown:text-xs peer-placeholder-shown:text-zinc-500 peer-focus:top-2 peer-focus:text-[10px] peer-focus:text-indigo-400 pointer-events-none"
-                    >
-                      Register Number *
-                    </label>
-                    {touched.registerNumber && !errors.registerNumber && formData.registerNumber && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    )}
-                  </div>
-                  {touched.registerNumber && errors.registerNumber && (
-                    <p id="registerNumber-error" className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.registerNumber}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* 3. Institutional Email & 4. Phone Number */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {/* 3. Institutional Email */}
-                <div>
-                  <div className="relative">
-                    <input
-                      id="field-email"
-                      key={`email-${shakeKey}`}
-                      type="email"
-                      name="email"
-                      placeholder=" "
-                      value={formData.email}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      aria-invalid={touched.email && !!errors.email}
-                      aria-describedby={errors.email ? "email-error" : undefined}
-                      className={`peer w-full px-4 pt-6 pb-2 rounded-2xl bg-white/[0.04] border font-mono text-sm text-white placeholder-transparent focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all ${
-                        touched.email && errors.email 
-                          ? 'border-rose-500/60 shake-invalid focus:ring-rose-500/30' 
-                          : touched.email && !errors.email && formData.email.toLowerCase().endsWith('@klu.ac.in')
-                          ? 'border-emerald-500/60'
-                          : 'border-white/10'
-                      }`}
-                    />
-                    <label
-                      htmlFor="field-email"
-                      className="absolute left-4 top-2 text-[10px] font-mono uppercase font-semibold text-zinc-400 transition-all peer-placeholder-shown:top-4 peer-placeholder-shown:text-xs peer-placeholder-shown:text-zinc-500 peer-focus:top-2 peer-focus:text-[10px] peer-focus:text-indigo-400 pointer-events-none"
-                    >
-                      KLU Institutional Email (@klu.ac.in) *
-                    </label>
-                    {touched.email && !errors.email && formData.email.toLowerCase().endsWith('@klu.ac.in') && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    )}
-                  </div>
-                  {touched.email && errors.email && (
-                    <p id="email-error" className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.email}</span>
-                    </p>
-                  )}
-                </div>
-
-                {/* 4. Phone Number */}
-                <div>
-                  <div className="relative">
-                    <input
-                      id="field-phone"
-                      key={`phone-${shakeKey}`}
-                      type="tel"
-                      name="phone"
-                      placeholder=" "
-                      maxLength={10}
-                      value={formData.phone}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      aria-invalid={touched.phone && !!errors.phone}
-                      aria-describedby={errors.phone ? "phone-error" : undefined}
-                      className={`peer w-full px-4 pt-6 pb-2 rounded-2xl bg-white/[0.04] border font-mono text-sm text-white placeholder-transparent focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all ${
-                        touched.phone && errors.phone 
-                          ? 'border-rose-500/60 shake-invalid focus:ring-rose-500/30' 
-                          : touched.phone && !errors.phone && formData.phone.length === 10
-                          ? 'border-emerald-500/60'
-                          : 'border-white/10'
-                      }`}
-                    />
-                    <label
-                      htmlFor="field-phone"
-                      className="absolute left-4 top-2 text-[10px] font-mono uppercase font-semibold text-zinc-400 transition-all peer-placeholder-shown:top-4 peer-placeholder-shown:text-xs peer-placeholder-shown:text-zinc-500 peer-focus:top-2 peer-focus:text-[10px] peer-focus:text-indigo-400 pointer-events-none"
-                    >
-                      Phone Number (10 Digits) *
-                    </label>
-                    {touched.phone && !errors.phone && formData.phone.length === 10 && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    )}
-                  </div>
-                  {touched.phone && errors.phone && (
-                    <p id="phone-error" className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.phone}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* 5. Department */}
-              <div>
-                <label htmlFor="field-department" className="block text-[11px] font-mono uppercase font-semibold text-zinc-400 mb-2">
-                  Department *
-                </label>
-                <select
-                  id="field-department"
-                  key={`department-${shakeKey}`}
-                  name="department"
-                  value={formData.department}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
-                    !formData.department ? 'text-zinc-500' : 'text-white'
-                  } ${
-                    touched.department && errors.department ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
-                  }`}
-                >
-                  <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Department</option>
-                  {DEPARTMENTS.map((dept, idx) => (
-                    <option key={idx} value={dept} className="bg-[#09090b] text-white">
-                      {dept}
-                    </option>
-                  ))}
-                </select>
-                {touched.department && errors.department && (
-                  <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{errors.department}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* 6. Section, 7. Year, 8. Gender */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                {/* 6. Section */}
-                <div>
-                  <label htmlFor="field-section" className="block text-[11px] font-mono uppercase font-semibold text-zinc-400 mb-2">
-                    Section *
-                  </label>
-                  <select
-                    id="field-section"
-                    name="section"
-                    value={formData.section}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
-                      !formData.section ? 'text-zinc-500' : 'text-white'
-                    } ${
-                      touched.section && errors.section ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
-                    }`}
-                  >
-                    <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Section</option>
-                    {SECTIONS.map((sec) => (
-                      <option key={sec} value={sec} className="bg-[#09090b] text-white">
-                        Section {sec}
-                      </option>
-                    ))}
-                  </select>
-                  {touched.section && errors.section && (
-                    <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.section}</span>
-                    </p>
-                  )}
-                </div>
-
-                {/* 7. Year */}
-                <div>
-                  <label htmlFor="field-year" className="block text-[11px] font-mono uppercase font-semibold text-zinc-400 mb-2">
-                    Year of Study *
-                  </label>
-                  <select
-                    id="field-year"
-                    name="year"
-                    value={formData.year}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
-                      !formData.year ? 'text-zinc-500' : 'text-white'
-                    } ${
-                      touched.year && errors.year ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
-                    }`}
-                  >
-                    <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Year</option>
-                    {YEARS_OF_STUDY.map((yr, idx) => (
-                      <option key={idx} value={yr} className="bg-[#09090b] text-white">
-                        {yr}
-                      </option>
-                    ))}
-                  </select>
-                  {touched.year && errors.year && (
-                    <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.year}</span>
-                    </p>
-                  )}
-                </div>
-
-                {/* 8. Gender */}
-                <div>
-                  <label htmlFor="field-gender" className="block text-[11px] font-mono uppercase font-semibold text-zinc-400 mb-2">
-                    Gender *
-                  </label>
-                  <select
-                    id="field-gender"
-                    name="gender"
-                    value={formData.gender}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    className={`w-full min-h-[50px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer ${
-                      !formData.gender ? 'text-zinc-500' : 'text-white'
-                    } ${
-                      touched.gender && errors.gender ? 'border-rose-500/60 shake-invalid' : 'border-white/10'
-                    }`}
-                  >
-                    <option value="" disabled className="bg-[#09090b] text-zinc-500">Select Gender</option>
-                    {GENDERS.map((g) => (
-                      <option key={g.id} value={g.id} className="bg-[#09090b] text-white">
-                        {g.label}
-                      </option>
-                    ))}
-                  </select>
-                  {touched.gender && errors.gender && (
-                    <p className="mt-1.5 text-xs text-rose-400 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{errors.gender}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Step 1 Submit CTA */}
-              <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row justify-end">
-                <SecondaryButton
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto"
-                >
-                  {isSubmitting ? "Validating Credentials..." : "Continue to Pass Selection"}
-                </SecondaryButton>
-              </div>
-            </motion.form>
-          ) : (
-            /* STEP 2: Pass & Team Selection */
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              className="space-y-6"
-            >
-              {/* Back Button */}
-              <button
-                type="button"
-                onClick={() => setActiveStep(1)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer mb-2"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back to Student Info</span>
-              </button>
-
-              {/* Pass Tier Cards */}
-              <div id="track-selection-section" className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-                    Select Your Event Track <span className="text-rose-400">*</span>
-                  </h3>
-                  <span className="text-xs text-indigo-400 font-mono">
-                    {formData.trackId ? "1 track selected" : "Click to choose"}
-                  </span>
-                </div>
-
-                {errors.trackId && (
-                  <div className="p-3.5 rounded-2xl bg-rose-950/40 border border-rose-500/50 text-xs text-rose-300 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                    <span>{errors.trackId}</span>
+                {!isFixedTeamSize && (
+                  <div className="space-y-2 pt-2 border-t border-zinc-800/80">
+                    <label className="block text-zinc-300 text-xs font-semibold">Select Team Size ({minTeamSize}–{maxTeamSize} Members)</label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {Array.from({ length: maxTeamSize - minTeamSize + 1 }, (_, idx) => minTeamSize + idx).map((size) => (
+                        <button key={size} type="button" onClick={() => setSelectedTeamSize(size)} className={`px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all cursor-pointer border ${selectedTeamSize === size ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-950' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800'}`}>
+                          {size} Members
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {EVENT_TRACKS.map((track) => (
-                    <TicketPassCard
-                      key={track.id}
-                      track={track}
-                      selected={formData.trackId}
-                      onSelect={handleTrackSelect}
-                    />
-                  ))}
-                </div>
               </div>
-
-              {/* Team Options if allowed */}
-              {selectedTrack && selectedTrack.teamAllowed && (
-                <div className="p-6 rounded-3xl glass-panel border-gradient-glow space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            )}
+            <div className="space-y-4">
+              {registrationMode === 'TEAM' && (
+                <h3 className="text-xs font-bold font-mono text-indigo-300 uppercase tracking-wider pt-2 flex items-center gap-2">
+                  <Users className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>TEAM LEADER PARTICIPANT DETAILS</span>
+                </h3>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Full Name *</label>
+                  <input type="text" name="leaderName" required value={formData.leaderName} onChange={handleChange} placeholder="e.g. Rahul Kumar" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number *</label>
+                  <input type="text" name="registerNumber" required value={formData.registerNumber} onChange={handleChange} placeholder="e.g. 9921004101" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Email Address *</label>
+                  <input type="email" name="leaderEmail" required value={formData.leaderEmail} onChange={handleChange} placeholder="e.g. rahul@klu.ac.in" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Phone Number *</label>
+                  <input type="tel" name="leaderPhone" required value={formData.leaderPhone} onChange={handleChange} placeholder="e.g. 9876543210" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
+                  <select name="department" required value={formData.department} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                    <option value="" disabled>Select Department</option>
+                    {DEPARTMENTS.map((d, i) => <option key={i} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
+                  <select name="year" required value={formData.year} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                    <option value="" disabled>Select Year</option>
+                    {YEARS_OF_STUDY.map((y, i) => <option key={i} value={y}>{y}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Section</label>
+                  <input type="text" name="section" value={formData.section} onChange={handleChange} placeholder="e.g. K" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                </div>
+                <div>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Gender *</label>
+                  <select name="gender" required value={formData.gender} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                    {GENDERS.map((g, i) => <option key={i} value={g.id}>{g.label}</option>)}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-zinc-400 mb-1 font-semibold">Residence Type *</label>
+                  <select name="residenceType" required value={formData.residenceType} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                    {RESIDENCE_TYPES.map((r, i) => <option key={i} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                {formData.residenceType === 'Hosteller' && (
+                  <>
                     <div>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                        <Users className="w-4 h-4 text-indigo-400" />
-                        <span>Participation Mode</span>
-                      </h4>
-                      <p className="text-xs text-zinc-300 mt-1">
-                        {selectedTrack.title} supports Solo and Team participation (up to {selectedTrack.maxTeamSize} members).
-                      </p>
+                      <label className="block text-zinc-400 mb-1 font-semibold">Hostel Name *</label>
+                      <input type="text" name="hostelName" required={formData.residenceType === 'Hosteller'} value={formData.hostelName} onChange={handleChange} placeholder="e.g. MH / LH" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                     </div>
-
-                    <div className="flex items-center rounded-xl bg-white/[0.04] p-1 border border-white/10 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFormData(prev => ({ ...prev, participationType: 'Solo', teamName: '' }));
-                          setErrors(prev => ({ ...prev, teamName: '' }));
-                        }}
-                        className={`min-h-[36px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                          formData.participationType === 'Solo' 
-                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' 
-                            : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Solo
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, participationType: 'Team' }))}
-                        className={`min-h-[36px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                          formData.participationType === 'Team' 
-                            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' 
-                            : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Team
-                      </button>
+                    <div>
+                      <label className="block text-zinc-400 mb-1 font-semibold">Room Number *</label>
+                      <input type="text" name="roomNumber" required={formData.residenceType === 'Hosteller'} value={formData.roomNumber} onChange={handleChange} placeholder="e.g. 402" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
                     </div>
-                  </div>
-
-                  {formData.participationType === 'Team' && (
-                    <div className="pt-3 border-t border-white/10">
-                      <label htmlFor="field-teamName" className="block text-xs font-medium text-zinc-300 uppercase tracking-wider mb-2">
-                        Team Name <span className="text-rose-400">*</span>
-                      </label>
-                      <div className="relative">
-                        <input
-                          id="field-teamName"
-                          key={`teamName-${shakeKey}`}
-                          type="text"
-                          name="teamName"
-                          placeholder="e.g. PixelPioneers"
-                          value={formData.teamName}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border text-sm text-white focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all ${
-                            touched.teamName && errors.teamName
-                              ? 'border-rose-500/60 shake-invalid'
-                              : touched.teamName && !errors.teamName && formData.teamName
-                              ? 'border-emerald-500/60'
-                              : 'border-white/10'
-                          }`}
-                        />
-                        {touched.teamName && !errors.teamName && formData.teamName && (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </>
+                )}
+              </div>
+            </div>
+            {registrationMode === 'TEAM' && currentTeamSize > 1 && (
+              <div className="space-y-6 pt-4 border-t border-zinc-800">
+                {Array.from({ length: currentTeamSize - 1 }, (_, idx) => {
+                  const m = teamMembers[idx];
+                  return (
+                    <div key={idx} className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-4">
+                      <h3 className="text-xs font-bold font-mono text-cyan-300 uppercase tracking-wider flex items-center gap-2 border-b border-zinc-800/80 pb-2">
+                        <User className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>TEAM MEMBER {idx + 1}</span>
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Full Name *</label>
+                          <input type="text" required value={m.name} onChange={(e) => handleMemberChange(idx, 'name', e.target.value)} placeholder="e.g. Ananya Sharma" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                        </div>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number *</label>
+                          <input type="text" required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 9921004105" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                        </div>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
+                          <select required value={m.department} onChange={(e) => handleMemberChange(idx, 'department', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                            <option value="" disabled>Select Department</option>
+                            {DEPARTMENTS.map((d, i) => <option key={i} value={d}>{d}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
+                          <select required value={m.year} onChange={(e) => handleMemberChange(idx, 'year', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                            <option value="" disabled>Select Year</option>
+                            {YEARS_OF_STUDY.map((y, i) => <option key={i} value={y}>{y}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Section</label>
+                          <input type="text" value={m.section} onChange={(e) => handleMemberChange(idx, 'section', e.target.value)} placeholder="e.g. A" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                        </div>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Gender *</label>
+                          <select required value={m.gender} onChange={(e) => handleMemberChange(idx, 'gender', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                            {GENDERS.map((g, i) => <option key={i} value={g.id}>{g.label}</option>)}
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-zinc-400 mb-1 font-semibold">Residence Type *</label>
+                          <select required value={m.residenceType} onChange={(e) => handleMemberChange(idx, 'residenceType', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                            {RESIDENCE_TYPES.map((r, i) => <option key={i} value={r}>{r}</option>)}
+                          </select>
+                        </div>
+                        {m.residenceType === 'Hosteller' && (
+                          <>
+                            <div>
+                              <label className="block text-zinc-400 mb-1 font-semibold">Hostel Name *</label>
+                              <input type="text" required={m.residenceType === 'Hosteller'} value={m.hostelName} onChange={(e) => handleMemberChange(idx, 'hostelName', e.target.value)} placeholder="e.g. MH / LH" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                            </div>
+                            <div>
+                              <label className="block text-zinc-400 mb-1 font-semibold">Room Number *</label>
+                              <input type="text" required={m.residenceType === 'Hosteller'} value={m.roomNumber} onChange={(e) => handleMemberChange(idx, 'roomNumber', e.target.value)} placeholder="e.g. 102" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
+                            </div>
+                          </>
                         )}
                       </div>
-                      {touched.teamName && errors.teamName && (
-                        <p className="mt-1 text-xs text-rose-400 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{errors.teamName}</span>
-                        </p>
-                      )}
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+            )}
+            <div className="pt-4 border-t border-zinc-800">
+              <button type="submit" className="w-full min-h-[50px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-sm transition-all cursor-pointer shadow-xl shadow-indigo-950 flex items-center justify-center gap-2">
+                <span>PROCEED TO PAYMENT</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+        )}
+        {currentStep === 2 && (
+          <div className="p-6 sm:p-8 rounded-3xl glass-panel border border-zinc-800 space-y-6">
+            <h2 className="text-base font-bold font-mono text-white uppercase border-b border-zinc-800 pb-3 flex items-center gap-2">
+              <QrCode className="w-4 h-4 text-indigo-400" />
+              <span>2. PAYMENT & VERIFICATION</span>
+            </h2>
+            <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4 font-mono">
+              <div>
+                <span className="text-zinc-400 text-xs block">Event Entry Fee</span>
+                <span className="text-white text-sm font-semibold">{eventData.eventName}</span>
+                <span className="text-[11px] text-indigo-300 block mt-0.5">{currentTeamSize > 1 ? `Team of ${currentTeamSize} Members (₹${unitFee}/member)` : 'Solo Participant'}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-xs text-zinc-500 block uppercase">Total Amount</span>
+                <span className="text-2xl font-extrabold text-emerald-400 font-mono">{currentTeamSize > 1 ? `₹${unitFee} × ${currentTeamSize} = ₹${totalAmount}` : `₹${totalAmount}`}</span>
+              </div>
+            </div>
+            <div className="p-6 rounded-2xl bg-zinc-950 border border-zinc-800 text-center space-y-4">
+              {eventData.qrCode?.url ? (
+                <div className="space-y-3 flex flex-col items-center">
+                  <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 uppercase tracking-wider inline-block">● OFFICIAL EVENT PAYMENT QR</span>
+                  <div className="w-60 h-60 bg-white p-3 rounded-2xl border-2 border-indigo-500/50 shadow-2xl shadow-indigo-950/60 flex items-center justify-center relative overflow-hidden">
+                    <img src={eventData.qrCode.url} alt={`${eventData.eventName} Payment QR`} className="w-full h-full object-contain rounded-xl" />
+                  </div>
+                  <p className="text-xs text-zinc-300 font-mono max-w-sm mx-auto leading-relaxed">
+                    Scan the QR code above using any supported UPI App (GPay / PhonePe / Paytm / BHIM) and complete the payment of <strong className="text-emerald-400 font-bold">₹{totalAmount}</strong>.
+                  </p>
+                </div>
+              ) : (
+                <div className="p-6 rounded-2xl bg-amber-950/40 border border-amber-800/80 text-center space-y-2 max-w-md mx-auto">
+                  <AlertCircle className="w-8 h-8 text-amber-400 mx-auto" />
+                  <h4 className="text-xs font-bold text-amber-200 font-mono uppercase">Payment QR Not Configured</h4>
                 </div>
               )}
-
-              {/* Coupon / Discount Code Box */}
-              <div className="p-6 rounded-3xl glass-panel border-gradient-glow space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold text-indigo-400 uppercase tracking-wider">
-                  <Tag className="w-4 h-4" />
-                  <span>Promo Code & Conclave Discount</span>
-                </div>
-
-                {!formData.appliedPromo ? (
-                  <div className="flex flex-col sm:flex-row gap-2.5">
-                    <input
-                      type="text"
-                      placeholder="Try PIXELIT20 or EARLYBIRD"
-                      value={formData.promoCodeInput}
-                      onChange={(e) => setFormData(prev => ({ ...prev, promoCodeInput: e.target.value }))}
-                      className="flex-1 min-h-[46px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-sm text-white uppercase placeholder:normal-case placeholder:text-zinc-500 font-mono focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 transition-all"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleApplyPromo}
-                      disabled={isApplyingPromo}
-                      className="min-h-[46px] px-6 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-indigo-600/20"
-                    >
-                      {isApplyingPromo ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                          <span>Checking...</span>
-                        </>
-                      ) : (
-                        <span>Apply</span>
-                      )}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Code <strong>{formData.appliedPromo.code}</strong> applied ({formData.appliedPromo.label})</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleRemovePromo}
-                      className="text-xs text-rose-400 hover:underline px-2 py-1 cursor-pointer font-semibold"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-
-                {errors.promo && (
-                  <p className="text-xs text-rose-400 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{errors.promo}</span>
-                  </p>
-                )}
+              <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 font-mono text-xs inline-flex flex-wrap items-center justify-center gap-2">
+                <span className="text-zinc-400">UPI Payment Address:</span>
+                <strong className="text-indigo-300 text-sm">{eventData.upiId || 'pixelit@upi'}</strong>
               </div>
+            </div>
 
-              {/* Order Summary & Proceed Button (Target of Auto-Scroll) */}
-              <div id="proceed-to-payment-btn" className="p-6 sm:p-8 rounded-3xl glass-panel border-gradient-glow space-y-4 shadow-2xl">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                  Order Summary
-                </h4>
-
-                <div className="space-y-2.5 text-xs text-zinc-300 border-b border-white/10 pb-4">
-                  <div className="flex justify-between">
-                    <span className="text-zinc-400">Attendee:</span>
-                    <span className="font-semibold text-white">{formData.fullName} ({formData.registerNumber})</span>
+            {/* Official WhatsApp Groups on Step 2 */}
+            {eventData.whatsappGroups && eventData.whatsappGroups.length > 0 && (
+              <div className="p-5 rounded-2xl bg-emerald-950/40 border border-emerald-800/80 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                    <MessageSquare className="w-4 h-4" />
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-400">Department:</span>
-                    <span className="text-zinc-300">{formData.department.split('(')[0].trim()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-400">Selected Pass:</span>
-                    <span className="font-bold text-white">
-                      {selectedTrack ? selectedTrack.title : "None Selected (Please Select Above)"}
-                    </span>
-                  </div>
-                  {selectedTrack && (
-                    <div className="flex justify-between">
-                      <span className="text-zinc-400">Track Fee:</span>
-                      <span className="font-mono font-semibold text-zinc-200">₹{basePrice}</span>
-                    </div>
-                  )}
-                  {formData.discountAmount > 0 && (
-                    <div className="flex justify-between text-emerald-400">
-                      <span>Promo Discount ({formData.appliedPromo?.code}):</span>
-                      <span className="font-mono font-bold">-₹{formData.discountAmount.toFixed(2)}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 pt-1">
                   <div>
-                    <span className="text-[11px] text-zinc-400 uppercase font-mono tracking-wider block">Total Payable</span>
-                    <div className="text-3xl font-black text-white font-mono tracking-tight mt-0.5">
-                      ₹{finalAmount.toFixed(2)}
-                    </div>
+                    <h4 className="text-xs font-mono font-bold text-white uppercase tracking-wider">OFFICIAL WHATSAPP COMMUNICATION GROUP(S)</h4>
+                    <p className="text-[11px] text-emerald-300 font-mono">Join the official group for instant event updates, announcements & support.</p>
                   </div>
-
-                  <PrimaryButton
-                    type="button"
-                    onClick={handleProceedToPayment}
-                    disabled={isSubmitting}
-                    className="w-full sm:w-auto"
-                  >
-                    {isSubmitting ? "Proceeding to Payment..." : "Proceed to Payment"}
-                  </PrimaryButton>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {eventData.whatsappGroups.map((grp, idx) => (
+                    <a
+                      key={idx}
+                      href={grp.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs flex items-center gap-2 transition-all shadow-lg shadow-emerald-950 cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-white" />
+                      <span>JOIN {grp.name?.toUpperCase() || 'WHATSAPP GROUP'}</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                    </a>
+                  ))}
                 </div>
               </div>
-            </motion.div>
-          )}
-        </div>
+            )}
+
+            <div className="flex items-center gap-3 pt-2">
+              <button type="button" onClick={() => setCurrentStep(1)} className="w-1/3 min-h-[48px] rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                <ArrowLeft className="w-4 h-4" />
+                <span>BACK</span>
+              </button>
+              <button type="button" onClick={handleProceedToProof} className="w-2/3 min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-xs transition-all cursor-pointer shadow-lg shadow-indigo-950 flex items-center justify-center gap-1.5">
+                <span>I'VE MADE THE PAYMENT</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+        {currentStep === 3 && (
+          <form onSubmit={handleSubmitRegistration} className="p-6 sm:p-8 rounded-3xl glass-panel border border-zinc-800 space-y-6">
+            <h2 className="text-base font-bold font-mono text-white uppercase border-b border-zinc-800 pb-3 flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-indigo-400" />
+              <span>3. PAYMENT PROOF SUBMISSION</span>
+            </h2>
+
+            {/* Official WhatsApp Groups on Step 3 (After clicking "I'VE MADE THE PAYMENT") */}
+            {eventData.whatsappGroups && eventData.whatsappGroups.length > 0 && (
+              <div className="p-5 rounded-2xl bg-emerald-950/40 border border-emerald-800/80 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                    <MessageSquare className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-mono font-bold text-white uppercase tracking-wider">JOIN OFFICIAL WHATSAPP GROUP(S)</h4>
+                    <p className="text-[11px] text-emerald-300 font-mono">Join the official WhatsApp group for instant event updates, announcements & participant coordination.</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {eventData.whatsappGroups.map((grp, idx) => (
+                    <a
+                      key={idx}
+                      href={grp.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs flex items-center gap-2 transition-all shadow-lg shadow-emerald-950 cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-white" />
+                      <span>JOIN {grp.name?.toUpperCase() || 'WHATSAPP GROUP'}</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 font-mono text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="text-zinc-400">Total Fee Amount Paid ({currentTeamSize > 1 ? `${currentTeamSize} Members` : 'Solo'}):</span>
+              <span className="text-emerald-400 font-bold text-sm">{currentTeamSize > 1 ? `₹${unitFee} × ${currentTeamSize} = ₹${totalAmount}` : `₹${totalAmount}`}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono text-xs">
+              <div>
+                <label className="block text-zinc-400 mb-1 font-semibold">12-Digit Transaction UTR / Ref No *</label>
+                <input type="text" name="transactionId" required value={formData.transactionId} onChange={handleChange} placeholder="e.g. 428901239845" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
+              </div>
+              <div>
+                <label className="block text-zinc-400 mb-1 font-semibold">Payment Screenshot Proof *</label>
+                <input type="file" accept="image/*" required onChange={handleFileChange} className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300 text-xs" />
+              </div>
+            </div>
+            {screenshotPreview && (
+              <div className="p-3 rounded-2xl bg-zinc-950 border border-zinc-800 max-w-xs space-y-1">
+                <span className="text-[10px] font-mono text-zinc-400 block">Screenshot Preview:</span>
+                <img src={screenshotPreview} alt="Screenshot Preview" className="h-40 object-contain rounded-xl border border-zinc-800 bg-black" />
+              </div>
+            )}
+            <div className="flex items-center gap-3 pt-4 border-t border-zinc-800">
+              <button type="button" onClick={() => setCurrentStep(2)} disabled={isSubmitting} className="w-1/3 min-h-[50px] rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50">
+                <ArrowLeft className="w-4 h-4" />
+                <span>BACK</span>
+              </button>
+              <button type="submit" disabled={isSubmitting} className="w-2/3 min-h-[50px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-xs transition-all cursor-pointer shadow-xl shadow-indigo-950 disabled:opacity-50 flex items-center justify-center gap-2">
+                {isSubmitting ? <span>Submitting...</span> : <><span>CONFIRM REGISTRATION & SUBMIT PROOF</span><CheckCircle2 className="w-4 h-4 text-emerald-400" /></>}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );
