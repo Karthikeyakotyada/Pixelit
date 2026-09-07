@@ -138,7 +138,7 @@ export async function getDashboardStats(eventId) {
 
 export function exportRegistrationsExcel(eventId, status = 'all') {
   if (!eventId) return;
-  const token = localStorage.getItem('pixelit_admin_token') || sessionStorage.getItem('pixelit_admin_token');
-  const url = `/api/v1/admin/export/excel?eventId=${eventId}&status=${status}`;
+  const baseUrl = import.meta.env.DEV ? '' : 'https://pixelit-ftai.onrender.com';
+  const url = `${baseUrl}/api/v1/admin/export/excel?eventId=${eventId}&status=${status}`;
   window.open(url, '_blank');
 }

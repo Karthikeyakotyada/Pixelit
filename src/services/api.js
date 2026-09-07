@@ -3,10 +3,28 @@
  * Connects Frontend seamlessly to Node/Express Backend (/api/v1)
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '/api/v1' : 'https://charan-ainv.onrender.com/api/v1');
+function getApiBase() {
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl) {
+    const match = envUrl.match(/(https?:\/\/[^\s]+)/);
+    if (match) {
+      let clean = match[1].replace(/\/+$/, '');
+      if (!clean.endsWith('/api/v1')) {
+        clean = clean.replace(/\/api\/v1.*$/, '') + '/api/v1';
+      }
+      return clean;
+    }
+  }
+  return import.meta.env.DEV ? '/api/v1' : 'https://pixelit-ftai.onrender.com/api/v1';
+}
+
+const API_BASE = getApiBase();
 
 async function request(endpoint, options = {}) {
-  const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const cleanEndpoint = endpoint.replace(/^\/+/, '');
+  const url = API_BASE.endsWith('/') 
+    ? `${API_BASE}${cleanEndpoint}` 
+    : `${API_BASE}/${cleanEndpoint}`;
   
   const headers = options.headers || {};
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
