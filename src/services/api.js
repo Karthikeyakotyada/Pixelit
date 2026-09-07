@@ -3,7 +3,7 @@
  * Connects Frontend seamlessly to Node/Express Backend (/api/v1)
  */
 
-const API_BASE = '/api/v1';
+const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '/api/v1' : 'https://charan-ainv.onrender.com/api/v1');
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
@@ -11,6 +11,11 @@ async function request(endpoint, options = {}) {
   const headers = options.headers || {};
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
+  }
+  
+  const token = localStorage.getItem('pixelit_admin_token');
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
 
   const config = {
@@ -31,7 +36,14 @@ async function request(endpoint, options = {}) {
     }
 
     if (!response.ok) {
-      const error = new Error(data.message || 'API request failed');
+      if (response.status === 401) {
+        sessionStorage.removeItem('pixelit_admin_auth');
+        localStorage.removeItem('pixelit_admin_token');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('pixelit_auth_failed'));
+        }
+      }
+      const error = new Error(data.error || data.message || 'API request failed');
       error.status = response.status;
       error.data = data;
       throw error;

@@ -19,7 +19,7 @@ export default function Success() {
 
   // Fallback demo registration if accessed directly
   const registration = location.state?.registration || {
-    id: "PIX-2026-9142",
+    id: "PIX-9142",
     fullName: "Aarav Sharma",
     registerNumber: "22BCE1048",
     email: "aarav.sharma@college.edu",
@@ -56,8 +56,8 @@ export default function Success() {
   };
 
   const handleAddToCalendar = () => {
-    const title = encodeURIComponent("Pixelit 2026 Conclave");
-    const details = encodeURIComponent(`Pixelit 2026 - Conclave Pass for ${registration.fullName}. Track: ${registration.trackTitle}. Reg ID: ${registration.id}`);
+    const title = encodeURIComponent("Pixelit Conclave");
+    const details = encodeURIComponent(`Pixelit - Conclave Pass for ${registration.fullName}. Track: ${registration.trackTitle}. Reg ID: ${registration.id}`);
     const location = encodeURIComponent(EVENT_DETAILS.city);
     const googleCalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=20261024T090000Z/20261026T180000Z&details=${details}&location=${location}`;
     window.open(googleCalUrl, '_blank');

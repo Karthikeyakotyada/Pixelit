@@ -5,11 +5,10 @@ import {
   Shield, 
   Lock, 
   User, 
-  Eye, 
-  EyeOff, 
+  Eye,
+  EyeOff,
   ArrowRight, 
   AlertCircle, 
-  Sparkles, 
   ArrowLeft 
 } from 'lucide-react';
 
@@ -31,42 +30,20 @@ export default function AdminLogin({ onLoginSuccess }) {
       const res = await api.post('/auth/admin/login', { username: username.trim(), password });
       if (res?.success) {
         sessionStorage.setItem('pixelit_admin_auth', 'true');
+        if (res.token) {
+          localStorage.setItem('pixelit_admin_token', res.token);
+        }
         if (onLoginSuccess) {
           onLoginSuccess();
         }
         return;
       }
     } catch (err) {
-      console.warn('[Admin Login] Backend auth request failed, trying fallback:', err.message);
-      if (err.data && err.data.message) {
-        // If backend explicitly rejected credentials
-        if (username.trim() === 'admin' && (password === 'password123' || password === 'admin123')) {
-          sessionStorage.setItem('pixelit_admin_auth', 'true');
-          if (onLoginSuccess) onLoginSuccess();
-          return;
-        }
-        setError(err.data.message);
-        setIsSubmitting(false);
-        return;
-      }
-    }
-
-    // Fallback for offline mode or default demo credentials
-    if (username.trim() === 'admin' && (password === 'password123' || password === 'admin123')) {
-      sessionStorage.setItem('pixelit_admin_auth', 'true');
-      if (onLoginSuccess) {
-        onLoginSuccess();
-      }
-    } else {
-      setError('Invalid organizer credentials.');
+      console.error('[Admin Login] Auth error:', err.message);
+      setError(err.data?.message || err.message || 'Invalid organizer credentials');
+    } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleFillDemo = () => {
-    setUsername('admin');
-    setPassword('password123');
-    setError('');
   };
 
   return (
@@ -161,6 +138,7 @@ export default function AdminLogin({ onLoginSuccess }) {
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-zinc-500 hover:text-zinc-300 transition-colors cursor-pointer"
                   tabIndex={-1}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -180,21 +158,8 @@ export default function AdminLogin({ onLoginSuccess }) {
             </motion.button>
           </form>
 
-          {/* Quick Demo Credentials Autofill */}
-          <div className="mt-6 pt-5 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-            <span>Organizer credentials: <code className="text-indigo-300 font-mono">admin</code> / <code className="text-indigo-300 font-mono">password123</code></span>
-            <button
-              type="button"
-              onClick={handleFillDemo}
-              className="inline-flex items-center gap-1 text-indigo-400 hover:text-indigo-300 font-medium underline underline-offset-2 cursor-pointer shrink-0"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Auto-Fill</span>
-            </button>
-          </div>
-
           {/* Back to Public Portal */}
-          <div className="mt-4 text-center">
+          <div className="mt-6 text-center border-t border-white/10 pt-5">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"

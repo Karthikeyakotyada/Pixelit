@@ -12,13 +12,13 @@ export default function NotFound() {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.4, ease: "circOut" }}
-          className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400"
+          className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-zinc-400 shadow-sm backdrop-blur-md"
         >
           <Compass className="w-8 h-8" />
         </motion.div>
 
         {/* 404 Status Code Badge */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400 text-xs font-mono mb-4">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-400 text-xs font-mono mb-4 shadow-sm backdrop-blur-md">
           <span>Error 404 • Page Not Found</span>
         </div>
 
@@ -40,7 +40,7 @@ export default function NotFound() {
 
           <Link
             to="/verify-status"
-            className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs font-medium transition-colors"
+            className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10 text-xs font-medium transition-colors shadow-sm backdrop-blur-md"
           >
             <SearchCheck className="w-4 h-4 text-zinc-400" />
             <span>Verify Status</span>
