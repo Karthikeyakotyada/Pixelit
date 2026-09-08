@@ -136,9 +136,66 @@ export async function getDashboardStats(eventId) {
   return null;
 }
 
-export function exportRegistrationsExcel(eventId, status = 'all') {
+export async function exportRegistrationsExcel(eventId, status = 'all') {
   if (!eventId) return;
-  const baseUrl = import.meta.env.DEV ? '' : 'https://pixelit-ftai.onrender.com';
-  const url = `${baseUrl}/api/v1/admin/export/excel?eventId=${eventId}&status=${status}`;
-  window.open(url, '_blank');
+  try {
+    const token = localStorage.getItem('pixelit_admin_token');
+    const envUrl = import.meta.env.VITE_API_URL;
+    let base = import.meta.env.DEV ? '/api/v1' : 'https://pixelit-ftai.onrender.com/api/v1';
+    if (envUrl) {
+      const match = envUrl.match(/(https?:\/\/[^\s]+)/);
+      if (match) {
+        let clean = match[1].replace(/\/+$/, '');
+        if (!clean.endsWith('/api/v1')) {
+          clean = clean.replace(/\/api\/v1.*$/, '') + '/api/v1';
+        }
+        base = clean;
+      }
+    }
+
+    const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+    const url = `${base}/admin/export/excel?eventId=${eventId}&status=${status}${tokenParam}`;
+    const headers = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      credentials: 'include'
+    });
+
+    if (!response.ok) {
+      let errorMsg = 'Failed to export Excel file';
+      try {
+        const errJson = await response.json();
+        errorMsg = errJson.message || errorMsg;
+      } catch (e) {}
+      throw new Error(errorMsg);
+    }
+
+    const blob = await response.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+
+    const contentDisposition = response.headers.get('content-disposition');
+    let filename = `registrations_${status}_${Date.now()}.xlsx`;
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename=["']?([^"';]+)["']?/);
+      if (match && match[1]) {
+        filename = match[1];
+      }
+    }
+
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+  } catch (err) {
+    console.error('[Export Excel Error]:', err.message);
+    alert(err.message || 'Failed to export Excel file');
+  }
 }

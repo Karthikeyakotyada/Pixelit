@@ -27,10 +27,10 @@ export const DEPARTMENTS = [
 ];
 
 export const YEARS_OF_STUDY = [
-  "1st Year (Fresher)",
-  "2nd Year (Sophomore)",
-  "3rd Year (Junior)",
-  "4th Year (Senior)",
+  "1st Year",
+  "2nd Year",
+  "3rd Year",
+  "4th Year",
   "Postgraduate / Research"
 ];
 

@@ -10,7 +10,13 @@ const teamMemberSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Register number is required'],
     trim: true,
-    uppercase: true
+    uppercase: true,
+    validate: {
+      validator: function(v) {
+        return /^\d{11}$/.test(v);
+      },
+      message: 'Member register number must be exactly 11 digits'
+    }
   },
   department: {
     type: String,
@@ -142,18 +148,36 @@ const registrationSchema = new mongoose.Schema({
     required: [true, 'Register number is required'],
     trim: true,
     uppercase: true,
-    index: true
+    index: true,
+    validate: {
+      validator: function(v) {
+        return /^\d{11}$/.test(v);
+      },
+      message: 'Register number must be exactly 11 digits'
+    }
   },
   leaderEmail: {
     type: String,
     required: [true, 'Leader email is required'],
     lowercase: true,
-    trim: true
+    trim: true,
+    validate: {
+      validator: function(v) {
+        return /^[a-zA-Z0-9._%+-]+@klu\.ac\.in$/i.test(v);
+      },
+      message: 'Leader email must end with @klu.ac.in (e.g. 21000301234@klu.ac.in)'
+    }
   },
   leaderPhone: {
     type: String,
     required: [true, 'Leader phone is required'],
-    trim: true
+    trim: true,
+    validate: {
+      validator: function(v) {
+        return /^\d{10}$/.test(v);
+      },
+      message: 'Leader phone number must be exactly 10 digits'
+    }
   },
   department: {
     type: String,
@@ -229,9 +253,9 @@ registrationSchema.virtual('rejectionReason').get(function() {
 });
 
 registrationSchema.index({ 'members.registerNumber': 1 });
-registrationSchema.index({ eventId: 1, registerNumber: 1 });
-registrationSchema.index({ eventId: 1, 'payment.transactionId': 1 }, { sparse: true });
-registrationSchema.index({ eventId: 1, leaderEmail: 1 }, { sparse: true });
+registrationSchema.index({ eventId: 1, registerNumber: 1 }, { unique: true });
+registrationSchema.index({ eventId: 1, 'payment.transactionId': 1 }, { unique: true, sparse: true });
+registrationSchema.index({ eventId: 1, leaderEmail: 1 }, { unique: true, sparse: true });
 registrationSchema.index({ eventId: 1, 'members.registerNumber': 1 }, { sparse: true });
 registrationSchema.index({ eventId: 1, registeredAt: -1 });
 

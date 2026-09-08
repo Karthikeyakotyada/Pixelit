@@ -10,8 +10,8 @@ const {
 const { registrationLimiter } = require('../middleware/rateLimiter');
 
 router.post('/check', registrationLimiter, checkEligibility);
-router.post('/create', registrationLimiter, upload.single('paymentScreenshot'), createRegistration);
-router.post('/:registrationId/resubmit-payment', registrationLimiter, upload.single('paymentScreenshot'), resubmitPayment);
+router.post('/create', upload.single('paymentScreenshot'), registrationLimiter, createRegistration);
+router.post('/:registrationId/resubmit-payment', upload.single('paymentScreenshot'), registrationLimiter, resubmitPayment);
 router.get('/status/:registerNumber', getRegistrationStatus);
 
 module.exports = router;

@@ -133,9 +133,12 @@ export default function VerifyStatus() {
               <input
                 id="register-number"
                 type="text"
-                placeholder="e.g. 21B91A0501"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={11}
+                placeholder="e.g. 21000301234"
                 value={registerNumber}
-                onChange={(e) => setRegisterNumber(e.target.value)}
+                onChange={(e) => setRegisterNumber(e.target.value.replace(/\D/g, '').slice(0, 11))}
                 className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 font-mono text-sm text-white uppercase placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 transition-colors"
                 required
               />

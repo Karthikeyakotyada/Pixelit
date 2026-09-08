@@ -48,6 +48,25 @@ exports.createRegistration = async (req, res) => {
       return res.status(400).json({ success: false, message: 'College Register Number is required' });
     }
     const normalizedRegisterNumber = String(registerNumber).trim().toUpperCase();
+    if (!/^\d{11}$/.test(normalizedRegisterNumber)) {
+      return res.status(400).json({ success: false, message: 'College Register Number must be exactly 11 digits' });
+    }
+
+    if (!leaderEmail || !String(leaderEmail).trim()) {
+      return res.status(400).json({ success: false, message: 'Leader Email is required' });
+    }
+    const normalizedEmail = String(leaderEmail).trim().toLowerCase();
+    if (!/^[a-zA-Z0-9._%+-]+@klu\.ac\.in$/i.test(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Email must end with @klu.ac.in (e.g. 21000301234@klu.ac.in)' });
+    }
+
+    if (!leaderPhone || !String(leaderPhone).trim()) {
+      return res.status(400).json({ success: false, message: 'Leader Phone Number is required' });
+    }
+    const normalizedPhone = String(leaderPhone).trim();
+    if (!/^\d{10}$/.test(normalizedPhone)) {
+      return res.status(400).json({ success: false, message: 'Phone Number must be exactly 10 digits' });
+    }
 
     const event = await EventSettings.findById(targetEventId);
     if (!event) {
@@ -110,11 +129,17 @@ exports.createRegistration = async (req, res) => {
       validatedTeamSize = declaredSize;
     }
 
-    // Normalize member register numbers
-    members = members.map(m => ({
-      ...m,
-      registerNumber: String(m.registerNumber || '').trim().toUpperCase()
-    }));
+    // Normalize and validate member register numbers
+    for (let i = 0; i < members.length; i++) {
+      const regNum = String(members[i].registerNumber || '').trim().toUpperCase();
+      if (!/^\d{11}$/.test(regNum)) {
+        return res.status(400).json({
+          success: false,
+          message: `Team Member ${i + 1} Register Number must be exactly 11 digits`
+        });
+      }
+      members[i].registerNumber = regNum;
+    }
 
     // ATOMIC CAPACITY ENFORCEMENT
     const reservedEvent = await EventSettings.findOneAndUpdate(
@@ -299,7 +324,8 @@ exports.getRegistrationStatus = async (req, res) => {
 
     const registrations = await Registration.find(query)
       .populate('eventId', 'eventName tagline eventDate venue venueAddress status feePerMember registrationMode whatsappGroups')
-      .sort({ registeredAt: -1 });
+      .sort({ registeredAt: -1 })
+      .lean();
 
     if (!registrations || registrations.length === 0) {
       return res.status(404).json({
@@ -368,7 +394,7 @@ exports.checkEligibility = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Event ID is required' });
     }
 
-    const event = await EventSettings.findById(eventId);
+    const event = await EventSettings.findById(eventId).lean();
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
@@ -406,7 +432,7 @@ exports.checkEligibility = async (req, res) => {
           { registerNumber: { $in: upper } },
           { 'members.registerNumber': { $in: upper } }
         ]
-      }).select('registerNumber members.registerNumber');
+      }).select('registerNumber members.registerNumber').lean();
 
       const taken = new Set();
       existing.forEach((reg) => {

@@ -113,14 +113,23 @@ export default function Register() {
   const isSoldOut = eventData && eventData.registeredCount >= eventData.registrationLimit;
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    let { name, value } = e.target;
+    if (name === 'registerNumber') {
+      value = value.replace(/\D/g, '').slice(0, 11);
+    } else if (name === 'leaderPhone') {
+      value = value.replace(/\D/g, '').slice(0, 10);
+    }
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
   const handleMemberChange = (index, field, value) => {
+    let cleanValue = value;
+    if (field === 'registerNumber') {
+      cleanValue = value.replace(/\D/g, '').slice(0, 11);
+    }
     setTeamMembers(prev => {
       const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
+      updated[index] = { ...updated[index], [field]: cleanValue };
       return updated;
     });
   };
@@ -152,6 +161,24 @@ export default function Register() {
       return;
     }
 
+    const regNoRegex = /^\d{11}$/;
+    if (!regNoRegex.test(formData.registerNumber.trim())) {
+      setServerError('College Register Number must be exactly 11 digits.');
+      return;
+    }
+
+    const kluEmailRegex = /^[a-zA-Z0-9._%+-]+@klu\.ac\.in$/i;
+    if (!kluEmailRegex.test(formData.leaderEmail.trim())) {
+      setServerError('Email must end with @klu.ac.in (e.g. 9924008032@klu.ac.in).');
+      return;
+    }
+
+    const phoneRegex = /^\d{10}$/;
+    if (!phoneRegex.test(formData.leaderPhone.trim())) {
+      setServerError('Phone Number must be exactly 10 digits.');
+      return;
+    }
+
     if (formData.residenceType === 'Hosteller') {
       if (!formData.hostelName.trim() || !formData.roomNumber.trim()) {
         setServerError(`Please specify Hostel Name and Room Number for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
@@ -165,6 +192,10 @@ export default function Register() {
         const m = teamMembers[i];
         if (!m.name.trim() || !m.registerNumber.trim() || !m.department || !m.year) {
           setServerError(`Please fill in all required credentials for Team Member ${i + 1}.`);
+          return;
+        }
+        if (!regNoRegex.test(m.registerNumber.trim())) {
+          setServerError(`Team Member ${i + 1} Register Number must be exactly 11 digits.`);
           return;
         }
         if (m.residenceType === 'Hosteller' && (!m.hostelName.trim() || !m.roomNumber.trim())) {
@@ -349,16 +380,16 @@ export default function Register() {
                   <input type="text" name="leaderName" required value={formData.leaderName} onChange={handleChange} placeholder="e.g. Rahul Kumar" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number *</label>
-                  <input type="text" name="registerNumber" required value={formData.registerNumber} onChange={handleChange} placeholder="e.g. 9921004101" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (11 digits)</label>
+                  <input type="text" name="registerNumber" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={formData.registerNumber} onChange={handleChange} placeholder="e.g. 21000301234" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                 </div>
                 <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Email Address *</label>
-                  <input type="email" name="leaderEmail" required value={formData.leaderEmail} onChange={handleChange} placeholder="e.g. rahul@klu.ac.in" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                  <label className="block text-zinc-400 mb-1 font-semibold">Email Address * (@klu.ac.in)</label>
+                  <input type="email" name="leaderEmail" required value={formData.leaderEmail} onChange={handleChange} placeholder="e.g. 21000301234@klu.ac.in" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
                 </div>
                 <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Phone Number *</label>
-                  <input type="tel" name="leaderPhone" required value={formData.leaderPhone} onChange={handleChange} placeholder="e.g. 9876543210" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                  <label className="block text-zinc-400 mb-1 font-semibold">Phone Number * (10 digits)</label>
+                  <input type="tel" name="leaderPhone" inputMode="numeric" pattern="[0-9]*" maxLength={10} required value={formData.leaderPhone} onChange={handleChange} placeholder="e.g. 9876543210" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
                 </div>
                 <div>
                   <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
@@ -420,8 +451,8 @@ export default function Register() {
                           <input type="text" required value={m.name} onChange={(e) => handleMemberChange(idx, 'name', e.target.value)} placeholder="e.g. Ananya Sharma" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                         </div>
                         <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number *</label>
-                          <input type="text" required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 9921004105" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (11 digits)</label>
+                          <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 21000301234" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                         </div>
                         <div>
                           <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
