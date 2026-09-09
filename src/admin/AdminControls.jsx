@@ -10,7 +10,8 @@ import {
   Unlock, 
   Upload, 
   Check, 
-  Rocket
+  Rocket,
+  Calendar
 } from 'lucide-react';
 import { 
   saveEventSettings, 
@@ -85,6 +86,12 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     if (isReadOnly || !selectedEventId) return;
+
+    const capNum = Number(formData.registrationLimit);
+    if (isNaN(capNum) || !Number.isInteger(capNum) || capNum < 1) {
+      alert('Capacity Limit must be a positive natural number (1 or greater).');
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -383,15 +390,17 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
           </div>
 
           <div>
-            <label className="block text-zinc-400 font-semibold mb-1">Event Date</label>
+            <label className="block text-zinc-400 font-semibold mb-1 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Event Date</span>
+            </label>
             <input
-              type="text"
+              type="date"
               name="eventDate"
               disabled={isReadOnly}
               value={formData.eventDate}
               onChange={handleInputChange}
-              placeholder="e.g. 2026-10-15"
-              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+              className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50 font-mono cursor-pointer"
             />
           </div>
 
@@ -413,9 +422,19 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
             <input
               type="number"
               name="registrationLimit"
+              min="1"
+              step="1"
               disabled={isReadOnly}
               value={formData.registrationLimit}
-              onChange={handleInputChange}
+              onKeyDown={(e) => {
+                if (['-', '+', '.', 'e', 'E'].includes(e.key)) {
+                  e.preventDefault();
+                }
+              }}
+              onChange={(e) => {
+                const val = e.target.value.replace(/\D/g, '');
+                setFormData(prev => ({ ...prev, registrationLimit: val }));
+              }}
               className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
               required
             />

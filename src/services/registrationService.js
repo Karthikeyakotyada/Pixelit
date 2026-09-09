@@ -80,6 +80,34 @@ export async function getPublicRegistrationStatus(registerNumber) {
   return [];
 }
 
+export async function reserveSeat(payload) {
+  try {
+    const res = await api.post('/registrations/reserve', payload);
+    if (res?.success) {
+      return res.data;
+    }
+    throw new Error(res?.message || 'Failed to reserve seat');
+  } catch (err) {
+    const msg = err?.data?.message || err?.response?.data?.message || err?.message || 'Seat reservation failed';
+    console.error('[Registration Service] reserveSeat error:', msg);
+    throw new Error(msg);
+  }
+}
+
+export async function confirmPayment(formData) {
+  try {
+    const res = await api.postForm('/registrations/confirm-payment', formData);
+    if (res?.success) {
+      return res.data;
+    }
+    throw new Error(res?.message || 'Payment submission failed');
+  } catch (err) {
+    const msg = err?.data?.message || err?.response?.data?.message || err?.message || 'Payment submission failed';
+    console.error('[Registration Service] confirmPayment error:', msg);
+    throw new Error(msg);
+  }
+}
+
 export async function createRegistration(formData) {
   try {
     const res = await api.postForm('/registrations/create', formData);

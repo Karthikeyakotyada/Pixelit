@@ -96,6 +96,11 @@ exports.createEvent = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Event name and registration limit are required' });
     }
 
+    const regLimitNum = Number(registrationLimit);
+    if (!Number.isInteger(regLimitNum) || regLimitNum < 1) {
+      return res.status(400).json({ success: false, message: 'Capacity limit must be a positive natural number (1 or greater)' });
+    }
+
     const mode = (registrationMode || 'SOLO').toUpperCase();
     if (!['SOLO', 'TEAM'].includes(mode)) {
       return res.status(400).json({ success: false, message: 'Registration mode must be SOLO or TEAM' });
@@ -178,6 +183,14 @@ exports.updateSettings = async (req, res) => {
       if (req.body[field] !== undefined) {
         event[field] = req.body[field];
       }
+    }
+
+    if (req.body.registrationLimit !== undefined) {
+      const regLimitNum = Number(req.body.registrationLimit);
+      if (!Number.isInteger(regLimitNum) || regLimitNum < 1) {
+        return res.status(400).json({ success: false, message: 'Capacity limit must be a positive natural number (1 or greater)' });
+      }
+      event.registrationLimit = regLimitNum;
     }
 
     // Normalize registrationMode and team sizes

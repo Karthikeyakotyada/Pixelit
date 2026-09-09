@@ -1,10 +1,28 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import PrimaryButton from './PrimaryButton';
 
 export default function Navbar() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleRegisterClick = () => {
+    if (location.pathname === '/') {
+      const el = document.getElementById('active-events');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+    }
+    navigate('/');
+    setTimeout(() => {
+      const el = document.getElementById('active-events');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 100);
+  };
 
   const headerClass = "relative w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all";
 
@@ -28,7 +46,7 @@ export default function Navbar() {
 
           {/* Right Action CTA */}
           <div className="flex items-center gap-3">
-            <PrimaryButton onClick={() => navigate('/register')}>
+            <PrimaryButton onClick={handleRegisterClick}>
               <span>Register Now</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </PrimaryButton>

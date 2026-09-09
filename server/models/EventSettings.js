@@ -63,7 +63,13 @@ const eventSettingsSchema = new mongoose.Schema({
   registrationLimit: {
     type: Number,
     required: true,
-    default: 150
+    default: 150,
+    validate: {
+      validator: function(v) {
+        return Number.isInteger(v) && v >= 1;
+      },
+      message: 'Capacity limit must be a positive natural number (1 or greater).'
+    }
   },
   registeredCount: {
     type: Number,

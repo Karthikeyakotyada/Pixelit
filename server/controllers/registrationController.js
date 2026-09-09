@@ -17,10 +17,40 @@ function uploadBufferToCloudinary(buffer, folder) {
   });
 }
 
-exports.createRegistration = async (req, res) => {
-  let reserved = false;
-  let targetEventId;
+// ── CALCULATE OCCUPIED SEATS ────────────────────────────────────────────────
+const calculateOccupiedSeats = async (eventId) => {
+  const now = new Date();
+  const objId = mongoose.Types.ObjectId.isValid(eventId) ? new mongoose.Types.ObjectId(eventId) : eventId;
+  const result = await Registration.aggregate([
+    {
+      $match: {
+        eventId: objId,
+        $or: [
+          { 'payment.status': { $in: ['PENDING', 'VERIFIED'] } },
+          { reservationStatus: { $in: ['PENDING', 'APPROVED'] } },
+          {
+            $and: [
+              { $or: [{ reservationStatus: 'RESERVED' }, { 'payment.status': 'RESERVED' }] },
+              { reservationExpiresAt: { $gt: now } }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      $group: {
+        _id: null,
+        totalSeats: { $sum: '$teamSize' }
+      }
+    }
+  ]);
+  return result.length > 0 ? result[0].totalSeats : 0;
+};
 
+exports.calculateOccupiedSeats = calculateOccupiedSeats;
+
+// ── STEP 1: RESERVE TEMPORARY SEAT (5 MINS) ──────────────────────────────────
+exports.reserveSeat = async (req, res) => {
   try {
     const {
       eventId,
@@ -29,27 +59,26 @@ exports.createRegistration = async (req, res) => {
       registerNumber,
       leaderEmail,
       leaderPhone,
+      collegeName,
       department,
       section,
       year,
       gender,
       residenceType,
       hostelName,
-      roomNumber,
-      transactionId
+      roomNumber
     } = req.body;
 
     if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
       return res.status(400).json({ success: false, message: 'Valid Event ID is required for registration' });
     }
-    targetEventId = eventId;
 
     if (!registerNumber || !String(registerNumber).trim()) {
       return res.status(400).json({ success: false, message: 'College Register Number is required' });
     }
     const normalizedRegisterNumber = String(registerNumber).trim().toUpperCase();
-    if (!/^\d{11}$/.test(normalizedRegisterNumber)) {
-      return res.status(400).json({ success: false, message: 'College Register Number must be exactly 11 digits' });
+    if (!/^\d{10,11}$/.test(normalizedRegisterNumber)) {
+      return res.status(400).json({ success: false, message: 'College Register Number must be 10 or 11 digits' });
     }
 
     if (!leaderEmail || !String(leaderEmail).trim()) {
@@ -68,7 +97,7 @@ exports.createRegistration = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Phone Number must be exactly 10 digits' });
     }
 
-    const event = await EventSettings.findById(targetEventId);
+    const event = await EventSettings.findById(eventId);
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
@@ -78,10 +107,6 @@ exports.createRegistration = async (req, res) => {
         success: false,
         message: 'Registrations are currently closed for this event.'
       });
-    }
-
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Payment screenshot proof is required' });
     }
 
     let members = [];
@@ -102,13 +127,9 @@ exports.createRegistration = async (req, res) => {
       if (declaredSize !== 1) {
         return res.status(400).json({ success: false, message: 'Solo event registrations must have teamSize = 1' });
       }
-      if (members.length > 0) {
-        return res.status(400).json({ success: false, message: 'Solo event registrations cannot include additional team members' });
-      }
       validatedTeamSize = 1;
       members = [];
     } else {
-      // TEAM MODE
       const declaredSize = req.body.teamSize !== undefined ? Number(req.body.teamSize) : (1 + members.length);
       const minSize = event.minTeamSize || 2;
       const maxSize = event.maxTeamSize || 5;
@@ -129,112 +150,333 @@ exports.createRegistration = async (req, res) => {
       validatedTeamSize = declaredSize;
     }
 
-    // Normalize and validate member register numbers
     for (let i = 0; i < members.length; i++) {
       const regNum = String(members[i].registerNumber || '').trim().toUpperCase();
-      if (!/^\d{11}$/.test(regNum)) {
+      if (!/^\d{10,11}$/.test(regNum)) {
         return res.status(400).json({
           success: false,
-          message: `Team Member ${i + 1} Register Number must be exactly 11 digits`
+          message: `Team Member ${i + 1} Register Number must be 10 or 11 digits`
         });
       }
       members[i].registerNumber = regNum;
     }
 
-    // ATOMIC CAPACITY ENFORCEMENT
+    const now = new Date();
+
+    // Check if an active unexpired or existing registration exists
+    let existingReg = await Registration.findOne({
+      eventId,
+      $or: [
+        { registerNumber: normalizedRegisterNumber },
+        { leaderEmail: normalizedEmail }
+      ]
+    });
+
+    if (existingReg) {
+      if (['PENDING', 'VERIFIED', 'APPROVED'].includes(existingReg.reservationStatus) || ['PENDING', 'VERIFIED'].includes(existingReg.payment?.status)) {
+        return res.status(409).json({
+          success: false,
+          message: 'This Register Number or Email is already registered for this event.'
+        });
+      }
+
+      if (existingReg.reservationStatus === 'RESERVED' && existingReg.reservationExpiresAt && new Date(existingReg.reservationExpiresAt) > now) {
+        existingReg.leaderName = leaderName.trim();
+        existingReg.leaderPhone = normalizedPhone;
+        existingReg.collegeName = collegeName?.trim() || 'Kalasalingam Academy of Research and Education';
+        existingReg.department = department?.trim() || 'N/A';
+        existingReg.section = section?.trim().toUpperCase() || 'N/A';
+        existingReg.year = year || '1';
+        existingReg.gender = gender || 'Other';
+        existingReg.residenceType = residenceType || 'Day Scholar';
+        existingReg.hostelName = hostelName?.trim() || '';
+        existingReg.roomNumber = roomNumber?.trim() || '';
+        existingReg.teamSize = validatedTeamSize;
+        existingReg.members = members;
+        await existingReg.save();
+
+        return res.status(200).json({
+          success: true,
+          message: 'Active seat reservation refreshed.',
+          data: {
+            reservationId: existingReg._id,
+            registrationId: existingReg._id,
+            eventId,
+            teamSize: validatedTeamSize,
+            reservationExpiresAt: existingReg.reservationExpiresAt,
+            serverTime: new Date()
+          }
+        });
+      }
+
+      // Sync registeredCount with actual active occupied seats before atomic conditional check
+      const currentOccupied = await calculateOccupiedSeats(eventId);
+      await EventSettings.updateOne({ _id: eventId }, { registeredCount: currentOccupied });
+
+      // If expired or rejected, re-reserve with strict atomic MongoDB document lock
+      const reservedEvent = await EventSettings.findOneAndUpdate(
+        {
+          _id: eventId,
+          status: 'ACTIVE',
+          registrationStatus: 'OPEN',
+          $expr: {
+            $lte: [{ $add: [{ $ifNull: ['$registeredCount', 0] }, validatedTeamSize] }, '$registrationLimit']
+          }
+        },
+        {
+          $inc: { registeredCount: validatedTeamSize }
+        },
+        { returnDocument: 'after' }
+      );
+
+      if (!reservedEvent) {
+        return res.status(409).json({
+          success: false,
+          message: 'Sorry, no seats are currently available for this event.'
+        });
+      }
+
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+      existingReg.reservationStatus = 'RESERVED';
+      existingReg.reservationExpiresAt = expiresAt;
+      existingReg.teamSize = validatedTeamSize;
+      existingReg.teamName = mode === 'TEAM' && teamName ? teamName.trim() : (teamName ? teamName.trim() : `Solo-${normalizedRegisterNumber}`);
+      existingReg.leaderName = leaderName.trim();
+      existingReg.leaderPhone = normalizedPhone;
+      existingReg.collegeName = collegeName?.trim() || 'Kalasalingam Academy of Research and Education';
+      existingReg.department = department?.trim() || 'N/A';
+      existingReg.section = section?.trim().toUpperCase() || 'N/A';
+      existingReg.year = year || '1';
+      existingReg.gender = gender || 'Other';
+      existingReg.residenceType = residenceType || 'Day Scholar';
+      existingReg.hostelName = hostelName?.trim() || '';
+      existingReg.roomNumber = roomNumber?.trim() || '';
+      existingReg.members = members;
+      existingReg.payment = {
+        transactionId: '',
+        amountPaid: (event.feePerMember || 200) * validatedTeamSize,
+        paymentScreenshot: { url: '', publicId: '' },
+        status: 'RESERVED',
+        submittedAt: new Date()
+      };
+
+      try {
+        await existingReg.save();
+      } catch (saveErr) {
+        await EventSettings.findByIdAndUpdate(eventId, { $inc: { registeredCount: -validatedTeamSize } });
+        throw saveErr;
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Seat reserved for 5 minutes',
+        data: {
+          reservationId: existingReg._id,
+          registrationId: existingReg._id,
+          eventId,
+          teamSize: validatedTeamSize,
+          reservationExpiresAt: expiresAt,
+          serverTime: new Date()
+        }
+      });
+    }
+
+    // Sync registeredCount on EventSettings with actual current occupied seats in DB before capacity check
+    const currentOccupied = await calculateOccupiedSeats(eventId);
+    await EventSettings.updateOne({ _id: eventId }, { registeredCount: currentOccupied });
+
+    // New registration reservation — STRICT ATOMIC MONGO CONDITIONAL LOCK ($expr + $inc)
     const reservedEvent = await EventSettings.findOneAndUpdate(
       {
-        _id: targetEventId,
+        _id: eventId,
         status: 'ACTIVE',
         registrationStatus: 'OPEN',
-        $expr: { $lt: ['$registeredCount', '$registrationLimit'] }
+        $expr: {
+          $lte: [{ $add: [{ $ifNull: ['$registeredCount', 0] }, validatedTeamSize] }, '$registrationLimit']
+        }
       },
-      { $inc: { registeredCount: 1 } },
+      {
+        $inc: { registeredCount: validatedTeamSize }
+      },
       { returnDocument: 'after' }
     );
 
     if (!reservedEvent) {
-      return res.status(409).json({ success: false, message: 'Registration capacity limit reached for this event.' });
-    }
-    reserved = true;
-
-    if (reservedEvent.registeredCount >= reservedEvent.registrationLimit) {
-      reservedEvent.registrationStatus = 'CLOSED';
-      await reservedEvent.save();
+      return res.status(409).json({
+        success: false,
+        message: 'Sorry, no seats are currently available for this event.'
+      });
     }
 
-    const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'payment-screenshots');
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
     const amountPaid = (event.feePerMember || 200) * validatedTeamSize;
 
-    const registration = await Registration.create({
-      eventId: targetEventId,
-      registrationMode: mode,
-      teamSize: validatedTeamSize,
-      teamName: mode === 'TEAM' && teamName ? teamName.trim() : (teamName ? teamName.trim() : `Solo-${normalizedRegisterNumber}`),
-      leaderName: leaderName.trim(),
-      registerNumber: normalizedRegisterNumber,
-      leaderEmail: leaderEmail.toLowerCase().trim(),
-      leaderPhone: leaderPhone.trim(),
-      department: department?.trim() || 'N/A',
-      section: section?.trim().toUpperCase() || 'N/A',
-      year: year || '1',
-      gender: gender || 'Other',
-      residenceType: residenceType || 'Day Scholar',
-      hostelName: hostelName?.trim() || '',
-      roomNumber: roomNumber?.trim() || '',
-      members,
-      payment: {
-        transactionId: transactionId.trim(),
-        amountPaid,
-        paymentScreenshot: {
-          url: uploadResult.secure_url,
-          publicId: uploadResult.public_id
-        },
-        status: 'PENDING',
-        submittedAt: new Date(),
-        history: [{
-          status: 'PENDING',
-          timestamp: new Date(),
-          actionBy: 'participant'
-        }]
+    let registration;
+    try {
+      registration = await Registration.create({
+        eventId,
+        registrationMode: mode,
+        teamSize: validatedTeamSize,
+        teamName: mode === 'TEAM' && teamName ? teamName.trim() : (teamName ? teamName.trim() : `Solo-${normalizedRegisterNumber}`),
+        leaderName: leaderName.trim(),
+        registerNumber: normalizedRegisterNumber,
+        leaderEmail: normalizedEmail,
+        leaderPhone: normalizedPhone,
+        collegeName: collegeName?.trim() || 'Kalasalingam Academy of Research and Education',
+        department: department?.trim() || 'N/A',
+        section: section?.trim().toUpperCase() || 'N/A',
+        year: year || '1',
+        gender: gender || 'Other',
+        residenceType: residenceType || 'Day Scholar',
+        hostelName: hostelName?.trim() || '',
+        roomNumber: roomNumber?.trim() || '',
+        members,
+        reservationStatus: 'RESERVED',
+        reservationExpiresAt: expiresAt,
+        payment: {
+          transactionId: '',
+          amountPaid,
+          paymentScreenshot: { url: '', publicId: '' },
+          status: 'RESERVED',
+          submittedAt: new Date()
+        }
+      });
+    } catch (createErr) {
+      await EventSettings.findByIdAndUpdate(eventId, { $inc: { registeredCount: -validatedTeamSize } });
+      throw createErr;
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Seat reserved for 5 minutes',
+      data: {
+        reservationId: registration._id,
+        registrationId: registration._id,
+        eventId,
+        teamSize: validatedTeamSize,
+        reservationExpiresAt: expiresAt,
+        serverTime: new Date()
       }
     });
 
     return res.status(201).json({
       success: true,
+      message: 'Seat reserved for 5 minutes',
+      data: {
+        reservationId: registration._id,
+        registrationId: registration._id,
+        eventId,
+        teamSize: validatedTeamSize,
+        reservationExpiresAt: expiresAt,
+        serverTime: new Date()
+      }
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'This Register Number or Email is already registered for this event.' });
+    }
+    console.error('Reserve seat error:', error);
+    return res.status(500).json({ success: false, message: `Seat reservation failed: ${error.message}` });
+  }
+};
+
+// ── STEP 3: CONFIRM PAYMENT & PERMANENT SEAT HOLD ──────────────────────────
+exports.confirmPayment = async (req, res) => {
+  try {
+    const { reservationId, registrationId, transactionId, registerNumber } = req.body;
+    const targetId = reservationId || registrationId;
+
+    if (!transactionId || !String(transactionId).trim()) {
+      return res.status(400).json({ success: false, message: 'Transaction ID is required' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Payment screenshot proof is required' });
+    }
+
+    let registration = null;
+    if (targetId && mongoose.Types.ObjectId.isValid(targetId)) {
+      registration = await Registration.findById(targetId);
+    }
+    if (!registration && registerNumber) {
+      const normalized = String(registerNumber).trim().toUpperCase();
+      registration = await Registration.findOne({ registerNumber: normalized }).sort({ createdAt: -1 });
+    }
+
+    if (!registration) {
+      return res.status(404).json({ success: false, message: 'Seat reservation record not found. Please start registration again.' });
+    }
+
+    const now = Date.now();
+    const expiresAt = registration.reservationExpiresAt ? new Date(registration.reservationExpiresAt).getTime() : 0;
+
+    if (registration.reservationStatus === 'EXPIRED' || (registration.reservationStatus === 'RESERVED' && expiresAt <= now)) {
+      registration.reservationStatus = 'EXPIRED';
+      registration.payment.status = 'EXPIRED';
+      await registration.save();
+      return res.status(400).json({
+        success: false,
+        message: 'Your 5-minute seat reservation has expired. Please start the registration again to reserve a new seat.'
+      });
+    }
+
+    const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'payment-screenshots');
+
+    registration.payment.transactionId = transactionId.trim();
+    registration.payment.paymentScreenshot = {
+      url: uploadResult.secure_url,
+      publicId: uploadResult.public_id
+    };
+    registration.payment.status = 'PENDING';
+    registration.payment.submittedAt = new Date();
+    registration.payment.history.push({
+      status: 'PENDING',
+      timestamp: new Date(),
+      actionBy: 'participant'
+    });
+    registration.reservationStatus = 'PENDING';
+
+    await registration.save();
+
+    return res.status(200).json({
+      success: true,
       message: 'Registration submitted successfully. Pending payment verification.',
       data: {
         _id: registration._id,
         registerNumber: registration.registerNumber,
-        eventName: event.eventName,
-        teamName: registration.teamName,
-        amountPaid: registration.payment.amountPaid,
         paymentStatus: registration.payment.status
       }
     });
-
   } catch (error) {
-    if (reserved && targetEventId) {
-      await EventSettings.findByIdAndUpdate(targetEventId, { $inc: { registeredCount: -1 } });
-    }
-
     if (error.code === 11000) {
-      const keyStr = JSON.stringify(error.keyPattern || {});
-      const friendlyField = keyStr.includes('transactionId')
-        ? 'Transaction ID'
-        : keyStr.includes('leaderEmail') ? 'Email'
-        : keyStr.includes('teamName') ? 'Team Name'
-        : keyStr.includes('registerNumber') ? 'Register Number'
-        : 'A registered field';
-      return res.status(409).json({ success: false, message: `${friendlyField} is already registered for this event` });
+      return res.status(409).json({ success: false, message: 'Transaction ID is already submitted for another registration' });
+    }
+    console.error('Confirm payment error:', error);
+    return res.status(500).json({ success: false, message: `Payment submission failed: ${error.message}` });
+  }
+};
+
+// ── CREATEREGISTRATION (LEGACY COMBINED 1-STEP ROUTE) ────────────────────────
+exports.createRegistration = async (req, res) => {
+  try {
+    const reserveRes = await new Promise((resolve) => {
+      const mockRes = {
+        status: (code) => ({
+          json: (data) => resolve({ statusCode: code, data })
+        })
+      };
+      exports.reserveSeat(req, mockRes);
+    });
+
+    if (reserveRes.statusCode !== 200 && reserveRes.statusCode !== 201) {
+      return res.status(reserveRes.statusCode).json(reserveRes.data);
     }
 
-    if (error.name === 'ValidationError') {
-      return res.status(400).json({ success: false, message: error.message });
-    }
-
-    console.error('Create registration error:', error);
-    return res.status(500).json({ success: false, message: `Registration failed: ${error.message}` });
+    req.body.reservationId = reserveRes.data.data.reservationId;
+    return exports.confirmPayment(req, res);
+  } catch (err) {
+    console.error('Combined createRegistration error:', err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 

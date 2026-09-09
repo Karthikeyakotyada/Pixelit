@@ -1,4 +1,5 @@
 const EventSettings = require('../models/EventSettings');
+const { calculateOccupiedSeats } = require('./registrationController');
 
 let publicEventsCache = null;
 let publicEventsCacheExpiry = 0;
@@ -12,7 +13,7 @@ exports.getPublicEvents = async (req, res) => {
   try {
     const now = Date.now();
     if (publicEventsCache && now < publicEventsCacheExpiry) {
-      res.set('Cache-Control', 'public, max-age=5');
+      res.set('Cache-Control', 'public, max-age=2');
       return res.json({ success: true, data: publicEventsCache });
     }
 
@@ -20,10 +21,14 @@ exports.getPublicEvents = async (req, res) => {
       'eventName tagline eventDescription eventDate startTime endTime venue venueAddress registrationStatus registrationLimit registeredCount feePerMember registrationMode minTeamSize maxTeamSize upiId qrCode whatsappGroups status bannerImage instructions contactEmail contactPhone'
     ).sort({ createdAt: -1 }).lean();
 
-    publicEventsCache = events;
-    publicEventsCacheExpiry = now + 5000; // 5 seconds TTL
+    for (let evt of events) {
+      evt.registeredCount = await calculateOccupiedSeats(evt._id);
+    }
 
-    res.set('Cache-Control', 'public, max-age=5');
+    publicEventsCache = events;
+    publicEventsCacheExpiry = now + 2000; // 2 seconds TTL
+
+    res.set('Cache-Control', 'public, max-age=2');
     return res.json({ success: true, data: events });
   } catch (error) {
     console.error('Public events fetch error:', error);
@@ -34,7 +39,7 @@ exports.getPublicEvents = async (req, res) => {
 exports.getPublicEventById = async (req, res) => {
   try {
     const { id } = req.params;
-    res.set('Cache-Control', 'public, max-age=5');
+    res.set('Cache-Control', 'public, max-age=2');
 
     const event = await EventSettings.findById(id).select(
       'eventName tagline eventDescription eventDate startTime endTime venue venueAddress registrationStatus registrationLimit registeredCount feePerMember registrationMode minTeamSize maxTeamSize upiId qrCode whatsappGroups status bannerImage instructions contactEmail contactPhone'
@@ -43,6 +48,8 @@ exports.getPublicEventById = async (req, res) => {
     if (!event || event.status === 'DRAFT') {
       return res.status(404).json({ success: false, message: 'Event not found or not currently available' });
     }
+
+    event.registeredCount = await calculateOccupiedSeats(event._id);
 
     return res.json({ success: true, data: event });
   } catch (error) {

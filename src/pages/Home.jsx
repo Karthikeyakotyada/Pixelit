@@ -78,7 +78,7 @@ export default function Home() {
       </section>
 
       {/* Active Events Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-zinc-800">
+      <section id="active-events" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-zinc-800">
         <div className="flex items-center justify-between mb-8">
           <div>
             <div className="flex items-center gap-2">
@@ -178,10 +178,15 @@ export default function Home() {
 
                     <button
                       type="button"
-                      onClick={() => navigate(`/register/${evt._id || evt.id}`)}
-                      className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-950"
+                      disabled={!isOpen}
+                      onClick={() => isOpen && navigate(`/register/${evt._id || evt.id}`)}
+                      className={`w-full min-h-[44px] py-2.5 px-4 rounded-2xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 ${
+                        isOpen 
+                          ? 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-lg shadow-indigo-950' 
+                          : 'bg-zinc-800/80 text-zinc-500 cursor-not-allowed opacity-60 border border-zinc-800'
+                      }`}
                     >
-                      <span>{isOpen ? 'Select Event & Register' : 'View Event Details'}</span>
+                      <span>{isOpen ? 'Select Event & Register' : 'Registration Closed'}</span>
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>

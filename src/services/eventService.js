@@ -43,10 +43,14 @@ export const GENDERS = [
   { id: "Prefer not to say", label: "Prefer not to say" }
 ];
 
+export const COLLEGES = [
+  "Kalasalingam Academy of Research and Education",
+  "Other"
+];
+
 export const RESIDENCE_TYPES = [
   "Day Scholar",
-  "Hosteller",
-  "Other"
+  "Hosteller"
 ];
 
 export async function getPublicEvents() {

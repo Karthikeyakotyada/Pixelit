@@ -14,11 +14,12 @@ import {
   CreditCard,
   ChevronDown,
   MessageSquare,
-  ExternalLink
+  ExternalLink,
+  Clock
 } from 'lucide-react';
 import StepIndicator from '../components/StepIndicator';
-import { DEPARTMENTS, YEARS_OF_STUDY, GENDERS, RESIDENCE_TYPES, getPublicEventById, getPublicEvents } from '../services/eventService';
-import { createRegistration } from '../services/registrationService';
+import { COLLEGES, YEARS_OF_STUDY, GENDERS, RESIDENCE_TYPES, getPublicEventById, getPublicEvents } from '../services/eventService';
+import { reserveSeat, confirmPayment, createRegistration } from '../services/registrationService';
 
 const createEmptyMember = () => ({
   name: '',
@@ -48,6 +49,8 @@ export default function Register() {
     registerNumber: '',
     leaderEmail: '',
     leaderPhone: '',
+    collegeSelect: 'Kalasalingam Academy of Research and Education',
+    customCollegeName: '',
     department: '',
     section: '',
     year: '',
@@ -64,7 +67,59 @@ export default function Register() {
 
   const [screenshotPreview, setScreenshotPreview] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isReserving, setIsReserving] = useState(false);
   const [serverError, setServerError] = useState('');
+
+  const [reservationId, setReservationId] = useState(null);
+  const [reservationExpiresAt, setReservationExpiresAt] = useState(null);
+  const [timeLeftSeconds, setTimeLeftSeconds] = useState(null);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('pixelit_reservation');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.expiresAt && new Date(parsed.expiresAt).getTime() > Date.now()) {
+          setReservationId(parsed.reservationId);
+          setReservationExpiresAt(parsed.expiresAt);
+        } else {
+          sessionStorage.removeItem('pixelit_reservation');
+        }
+      }
+    } catch (e) {}
+  }, []);
+
+  useEffect(() => {
+    if (!reservationExpiresAt) {
+      setTimeLeftSeconds(null);
+      return;
+    }
+    const updateTimeLeft = () => {
+      const diff = Math.max(0, Math.floor((new Date(reservationExpiresAt).getTime() - Date.now()) / 1000));
+      setTimeLeftSeconds(diff);
+    };
+    updateTimeLeft();
+    const interval = setInterval(updateTimeLeft, 1000);
+    return () => clearInterval(interval);
+  }, [reservationExpiresAt]);
+
+  const formatCountdown = (totalSec) => {
+    if (totalSec === null || totalSec === undefined) return '05:00';
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const handleRestartRegistration = () => {
+    try {
+      sessionStorage.removeItem('pixelit_reservation');
+    } catch (e) {}
+    setReservationId(null);
+    setReservationExpiresAt(null);
+    setTimeLeftSeconds(null);
+    setServerError('');
+    setCurrentStep(1);
+  };
 
   const selectEvent = (evt) => {
     setEventData(evt);
@@ -145,9 +200,14 @@ export default function Register() {
   const unitFee = eventData?.feePerMember || 200;
   const totalAmount = unitFee * currentTeamSize;
 
-  const handleProceedToPayment = (e) => {
+  const handleProceedToPayment = async (e) => {
     e.preventDefault();
     setServerError('');
+
+    if (isClosed || isSoldOut) {
+      setServerError(isClosed ? 'Registrations are currently closed for this event.' : 'Event capacity has been reached.');
+      return;
+    }
 
     if (registrationMode === 'TEAM') {
       if (!formData.teamName.trim()) {
@@ -156,14 +216,19 @@ export default function Register() {
       }
     }
 
-    if (!formData.leaderName.trim() || !formData.registerNumber.trim() || !formData.leaderEmail.trim() || !formData.leaderPhone.trim() || !formData.department || !formData.year) {
+    if (formData.collegeSelect === 'Other' && !formData.customCollegeName.trim()) {
+      setServerError('Please specify your College Name.');
+      return;
+    }
+
+    if (!formData.leaderName.trim() || !formData.registerNumber.trim() || !formData.leaderEmail.trim() || !formData.leaderPhone.trim() || !formData.department.trim() || !formData.year) {
       setServerError(`Please fill in all required credentials for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
       return;
     }
 
-    const regNoRegex = /^\d{11}$/;
+    const regNoRegex = /^\d{10,11}$/;
     if (!regNoRegex.test(formData.registerNumber.trim())) {
-      setServerError('College Register Number must be exactly 11 digits.');
+      setServerError('College Register Number must be 10 or 11 digits.');
       return;
     }
 
@@ -190,12 +255,12 @@ export default function Register() {
       const neededMembersCount = currentTeamSize - 1;
       for (let i = 0; i < neededMembersCount; i++) {
         const m = teamMembers[i];
-        if (!m.name.trim() || !m.registerNumber.trim() || !m.department || !m.year) {
+        if (!m.name.trim() || !m.registerNumber.trim() || !m.department.trim() || !m.year) {
           setServerError(`Please fill in all required credentials for Team Member ${i + 1}.`);
           return;
         }
         if (!regNoRegex.test(m.registerNumber.trim())) {
-          setServerError(`Team Member ${i + 1} Register Number must be exactly 11 digits.`);
+          setServerError(`Team Member ${i + 1} Register Number must be 10 or 11 digits.`);
           return;
         }
         if (m.residenceType === 'Hosteller' && (!m.hostelName.trim() || !m.roomNumber.trim())) {
@@ -205,7 +270,57 @@ export default function Register() {
       }
     }
 
-    setCurrentStep(2);
+    setIsReserving(true);
+    try {
+      const finalCollegeName = formData.collegeSelect === 'Other' ? formData.customCollegeName.trim() : formData.collegeSelect;
+      const payload = {
+        eventId: eventData._id || eventData.id,
+        registrationMode,
+        teamSize: currentTeamSize,
+        teamName: registrationMode === 'SOLO' ? `Solo-${formData.registerNumber.trim().toUpperCase()}` : formData.teamName.trim(),
+        leaderName: formData.leaderName.trim(),
+        registerNumber: formData.registerNumber.trim().toUpperCase(),
+        leaderEmail: formData.leaderEmail.trim().toLowerCase(),
+        leaderPhone: formData.leaderPhone.trim(),
+        collegeName: finalCollegeName,
+        department: formData.department.trim(),
+        section: formData.section?.trim().toUpperCase() || 'N/A',
+        year: formData.year,
+        gender: formData.gender || 'Male',
+        residenceType: formData.residenceType || 'Day Scholar',
+        hostelName: formData.residenceType === 'Hosteller' ? formData.hostelName.trim() : '',
+        roomNumber: formData.residenceType === 'Hosteller' ? formData.roomNumber.trim() : '',
+        members: registrationMode === 'SOLO' ? [] : teamMembers.slice(0, currentTeamSize - 1).map(m => ({
+          name: m.name.trim(),
+          registerNumber: m.registerNumber.trim().toUpperCase(),
+          department: m.department.trim(),
+          section: m.section?.trim().toUpperCase() || 'N/A',
+          year: m.year,
+          gender: m.gender || 'Male',
+          residenceType: m.residenceType || 'Day Scholar',
+          hostelName: m.residenceType === 'Hosteller' ? m.hostelName.trim() : '',
+          roomNumber: m.residenceType === 'Hosteller' ? m.roomNumber.trim() : ''
+        }))
+      };
+
+      const resData = await reserveSeat(payload);
+      if (resData && resData.reservationId) {
+        setReservationId(resData.reservationId);
+        setReservationExpiresAt(resData.reservationExpiresAt);
+        try {
+          sessionStorage.setItem('pixelit_reservation', JSON.stringify({
+            reservationId: resData.reservationId,
+            eventId: payload.eventId,
+            expiresAt: resData.reservationExpiresAt
+          }));
+        } catch (e) {}
+        setCurrentStep(2);
+      }
+    } catch (err) {
+      setServerError(err.message || 'Failed to reserve seat. Please try again.');
+    } finally {
+      setIsReserving(false);
+    }
   };
 
   const handleProceedToProof = () => {
@@ -216,6 +331,10 @@ export default function Register() {
   const handleSubmitRegistration = async (e) => {
     e.preventDefault();
     if (isClosed || isSoldOut) return;
+    if (timeLeftSeconds === 0) {
+      setServerError('Your 5-minute seat reservation has expired. Please restart registration.');
+      return;
+    }
     if (!formData.transactionId.trim() || !formData.paymentScreenshotFile) {
       setServerError('Transaction ID and Payment Screenshot are required.');
       return;
@@ -226,6 +345,9 @@ export default function Register() {
 
     try {
       const formPayload = new FormData();
+      if (reservationId) {
+        formPayload.append('reservationId', reservationId);
+      }
       formPayload.append('eventId', eventData._id || eventData.id);
       formPayload.append('registrationMode', registrationMode);
 
@@ -240,7 +362,7 @@ export default function Register() {
         const activeMembers = teamMembers.slice(0, currentTeamSize - 1).map(m => ({
           name: m.name.trim(),
           registerNumber: m.registerNumber.trim().toUpperCase(),
-          department: m.department,
+          department: m.department.trim(),
           section: m.section?.trim().toUpperCase() || 'N/A',
           year: m.year,
           gender: m.gender || 'Male',
@@ -251,11 +373,13 @@ export default function Register() {
         formPayload.append('members', JSON.stringify(activeMembers));
       }
 
+      const finalCollegeName = formData.collegeSelect === 'Other' ? formData.customCollegeName.trim() : formData.collegeSelect;
+      formPayload.append('collegeName', finalCollegeName);
       formPayload.append('leaderName', formData.leaderName.trim());
       formPayload.append('registerNumber', formData.registerNumber.trim().toUpperCase());
       formPayload.append('leaderEmail', formData.leaderEmail.trim().toLowerCase());
       formPayload.append('leaderPhone', formData.leaderPhone.trim());
-      formPayload.append('department', formData.department);
+      formPayload.append('department', formData.department.trim());
       formPayload.append('section', formData.section?.trim().toUpperCase() || 'N/A');
       formPayload.append('year', formData.year);
       formPayload.append('gender', formData.gender || 'Male');
@@ -268,7 +392,10 @@ export default function Register() {
       formPayload.append('transactionId', formData.transactionId.trim());
       formPayload.append('paymentScreenshot', formData.paymentScreenshotFile);
 
-      await createRegistration(formPayload);
+      await confirmPayment(formPayload);
+      try {
+        sessionStorage.removeItem('pixelit_reservation');
+      } catch (e) {}
       const regNum = formData.registerNumber.trim().toUpperCase();
       navigate('/verify-status', { state: { registerNumber: regNum } });
     } catch (err) {
@@ -321,17 +448,72 @@ export default function Register() {
               <div className="flex items-center gap-2.5">
                 <span className={`w-2.5 h-2.5 rounded-full ${isClosed || isSoldOut ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
                 <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider">{isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'CAPACITY REACHED' : 'REGISTRATION OPEN'}</span>
-                <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded bg-indigo-950 text-indigo-300 border border-indigo-800">{registrationMode === 'TEAM' ? `TEAM (${minTeamSize}–${maxTeamSize} MEMBERS)` : 'SOLO EVENT'}</span>
               </div>
-              {allPublicEvents.length > 1 && (
-                <button type="button" onClick={() => setShowEventSelector(true)} className="text-[11px] font-mono text-indigo-400 hover:underline cursor-pointer">Switch Event ({allPublicEvents.length} active)</button>
-              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-mono uppercase tracking-tight">{eventData.eventName}</h1>
             {eventData.tagline && <p className="text-xs text-zinc-400 font-sans">{eventData.tagline}</p>}
             <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-zinc-400 pt-1">
               {eventData.eventDate && <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-zinc-500" />{eventData.eventDate}</span>}
               {eventData.venue && <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-zinc-500" />{eventData.venue}</span>}
+            </div>
+          </div>
+        )}
+        {currentStep > 1 && (
+          <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-3 font-mono text-xs shadow-xl transition-all ${
+            timeLeftSeconds === 0
+              ? 'bg-red-950/90 border-red-800 text-red-200'
+              : timeLeftSeconds !== null && timeLeftSeconds < 60
+              ? 'bg-amber-950/90 border-amber-800/80 text-amber-200 animate-pulse'
+              : 'bg-indigo-950/80 border-indigo-500/40 text-indigo-200'
+          }`}>
+            <div className="flex items-center gap-3">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                timeLeftSeconds === 0
+                  ? 'bg-red-900/50 border-red-700 text-red-300'
+                  : 'bg-indigo-900/50 border-indigo-700 text-indigo-300'
+              }`}>
+                <Clock className={`w-5 h-5 ${timeLeftSeconds !== null && timeLeftSeconds > 0 && timeLeftSeconds < 60 ? 'animate-bounce text-amber-300' : ''}`} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-white uppercase text-xs">
+                    {timeLeftSeconds === 0 ? 'SEAT RESERVATION EXPIRED' : `SEAT RESERVED (${currentTeamSize > 1 ? `${currentTeamSize} MEMBERS` : '1 SEAT'})`}
+                  </span>
+                  {timeLeftSeconds !== 0 && (
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 uppercase font-bold">
+                      TEMPORARY HOLD
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  {timeLeftSeconds === 0
+                    ? 'Your 5-minute seat reservation has expired. Please restart registration to reserve a new seat.'
+                    : 'Complete payment and upload screenshot proof before the timer expires.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              {timeLeftSeconds === 0 ? (
+                <button
+                  type="button"
+                  onClick={handleRestartRegistration}
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-mono font-bold text-xs transition-all cursor-pointer shadow-md shadow-red-950 uppercase"
+                >
+                  RESTART REGISTRATION
+                </button>
+              ) : (
+                <div className="text-right">
+                  <span className="text-[10px] text-zinc-400 block uppercase mb-0.5">TIME REMAINING</span>
+                  <span className={`text-lg font-black px-3.5 py-1 rounded-xl font-mono border inline-block ${
+                    timeLeftSeconds !== null && timeLeftSeconds < 60
+                      ? 'bg-red-900 border-red-700 text-white animate-pulse'
+                      : 'bg-indigo-900 border-indigo-700 text-white'
+                  }`}>
+                    {formatCountdown(timeLeftSeconds)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -380,8 +562,8 @@ export default function Register() {
                   <input type="text" name="leaderName" required value={formData.leaderName} onChange={handleChange} placeholder="e.g. Rahul Kumar" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (11 digits)</label>
-                  <input type="text" name="registerNumber" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={formData.registerNumber} onChange={handleChange} placeholder="e.g. 21000301234" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
+                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (10 or 11 digits)</label>
+                  <input type="text" name="registerNumber" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={formData.registerNumber} onChange={handleChange} placeholder="e.g. 2100030123" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                 </div>
                 <div>
                   <label className="block text-zinc-400 mb-1 font-semibold">Email Address * (@klu.ac.in)</label>
@@ -393,10 +575,7 @@ export default function Register() {
                 </div>
                 <div>
                   <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
-                  <select name="department" required value={formData.department} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                    <option value="" disabled>Select Department</option>
-                    {DEPARTMENTS.map((d, i) => <option key={i} value={d}>{d}</option>)}
-                  </select>
+                  <input type="text" name="department" required value={formData.department} onChange={handleChange} placeholder="e.g. CSE / IT / ECE" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 <div>
                   <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
@@ -433,6 +612,20 @@ export default function Register() {
                     </div>
                   </>
                 )}
+                <div className="sm:col-span-2 space-y-4">
+                  <div>
+                    <label className="block text-zinc-400 mb-1 font-semibold">College Name *</label>
+                    <select name="collegeSelect" required value={formData.collegeSelect} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                      {COLLEGES.map((c, i) => <option key={i} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  {formData.collegeSelect === 'Other' && (
+                    <div>
+                      <label className="block text-zinc-400 mb-1 font-semibold">Specify College Name *</label>
+                      <input type="text" name="customCollegeName" required={formData.collegeSelect === 'Other'} value={formData.customCollegeName} onChange={handleChange} placeholder="Enter your college name" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
             {registrationMode === 'TEAM' && currentTeamSize > 1 && (
@@ -451,15 +644,12 @@ export default function Register() {
                           <input type="text" required value={m.name} onChange={(e) => handleMemberChange(idx, 'name', e.target.value)} placeholder="e.g. Ananya Sharma" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                         </div>
                         <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (11 digits)</label>
-                          <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 21000301234" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
+                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (10 or 11 digits)</label>
+                          <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 2100030123" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                         </div>
                         <div>
                           <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
-                          <select required value={m.department} onChange={(e) => handleMemberChange(idx, 'department', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                            <option value="" disabled>Select Department</option>
-                            {DEPARTMENTS.map((d, i) => <option key={i} value={d}>{d}</option>)}
-                          </select>
+                          <input type="text" required value={m.department} onChange={(e) => handleMemberChange(idx, 'department', e.target.value)} placeholder="e.g. CSE / IT / ECE" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                         </div>
                         <div>
                           <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
@@ -503,8 +693,16 @@ export default function Register() {
               </div>
             )}
             <div className="pt-4 border-t border-zinc-800">
-              <button type="submit" className="w-full min-h-[50px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-sm transition-all cursor-pointer shadow-xl shadow-indigo-950 flex items-center justify-center gap-2">
-                <span>PROCEED TO PAYMENT</span>
+              <button 
+                type="submit" 
+                disabled={isClosed || isSoldOut || isReserving}
+                className={`w-full min-h-[50px] rounded-2xl font-mono font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+                  isClosed || isSoldOut || isReserving
+                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed opacity-60 border border-zinc-800' 
+                    : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-xl shadow-indigo-950'
+                }`}
+              >
+                <span>{isReserving ? 'RESERVING SEAT...' : isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'CAPACITY REACHED' : 'PROCEED TO PAYMENT'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -654,8 +852,12 @@ export default function Register() {
                 <ArrowLeft className="w-4 h-4" />
                 <span>BACK</span>
               </button>
-              <button type="submit" disabled={isSubmitting} className="w-2/3 min-h-[50px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-xs transition-all cursor-pointer shadow-xl shadow-indigo-950 disabled:opacity-50 flex items-center justify-center gap-2">
-                {isSubmitting ? <span>Submitting...</span> : <><span>CONFIRM REGISTRATION & SUBMIT PROOF</span><CheckCircle2 className="w-4 h-4 text-emerald-400" /></>}
+              <button type="submit" disabled={isSubmitting || timeLeftSeconds === 0} className={`w-2/3 min-h-[50px] rounded-2xl font-mono font-bold text-xs transition-all shadow-xl flex items-center justify-center gap-2 ${
+                timeLeftSeconds === 0
+                  ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed border border-zinc-800 opacity-60'
+                  : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-indigo-950 disabled:opacity-50'
+              }`}>
+                {isSubmitting ? <span>Submitting...</span> : timeLeftSeconds === 0 ? <span>RESERVATION EXPIRED</span> : <><span>CONFIRM REGISTRATION & SUBMIT PROOF</span><CheckCircle2 className="w-4 h-4 text-emerald-400" /></>}
               </button>
             </div>
           </form>

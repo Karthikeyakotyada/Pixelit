@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { X, Sparkles, AlertCircle } from 'lucide-react';
+import { X, Sparkles, AlertCircle, Calendar } from 'lucide-react';
 
 export default function CreateEventModal({ isOpen, onClose, onCreate }) {
+  const getTodayISO = () => new Date().toISOString().split('T')[0];
+
   const [formData, setFormData] = useState({
     eventName: '',
     tagline: '',
     eventDescription: '',
-    eventDate: '',
+    eventDate: getTodayISO(),
     startTime: '',
     endTime: '',
     venue: '',
@@ -31,8 +33,8 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
       newErrors.eventName = 'Event Name is required.';
     }
     const capNum = Number(formData.registrationLimit);
-    if (isNaN(capNum) || capNum <= 0) {
-      newErrors.registrationLimit = 'Capacity limit must be greater than 0.';
+    if (isNaN(capNum) || !Number.isInteger(capNum) || capNum < 1) {
+      newErrors.registrationLimit = 'Capacity limit must be a positive natural number (1 or greater).';
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -116,13 +118,15 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
               />
             </div>
             <div>
-              <label className="block font-semibold text-zinc-300 mb-1">Event Date</label>
+              <label className="block font-semibold text-zinc-300 mb-1 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Event Date</span>
+              </label>
               <input
-                type="text"
-                placeholder="e.g. Oct 15-16, 2026"
+                type="date"
                 value={formData.eventDate}
                 onChange={(e) => setFormData(prev => ({ ...prev, eventDate: e.target.value }))}
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-indigo-500 font-mono cursor-pointer"
               />
             </div>
           </div>
@@ -146,12 +150,24 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
               <input
                 type="number"
                 min="1"
+                step="1"
                 value={formData.registrationLimit}
-                onChange={(e) => setFormData(prev => ({ ...prev, registrationLimit: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (['-', '+', '.', 'e', 'E'].includes(e.key)) {
+                    e.preventDefault();
+                  }
+                }}
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/\D/g, '');
+                  setFormData(prev => ({ ...prev, registrationLimit: raw }));
+                }}
                 className={`w-full px-3 py-2 bg-zinc-950 border rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-indigo-500 ${
                   errors.registrationLimit ? 'border-red-500/80' : 'border-zinc-800'
                 }`}
               />
+              {errors.registrationLimit && (
+                <p className="text-[11px] text-red-400 mt-1">{errors.registrationLimit}</p>
+              )}
             </div>
 
             <div>

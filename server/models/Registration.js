@@ -13,10 +13,15 @@ const teamMemberSchema = new mongoose.Schema({
     uppercase: true,
     validate: {
       validator: function(v) {
-        return /^\d{11}$/.test(v);
+        return /^\d{10,11}$/.test(v);
       },
-      message: 'Member register number must be exactly 11 digits'
+      message: 'Member register number must be 10 or 11 digits'
     }
+  },
+  collegeName: {
+    type: String,
+    trim: true,
+    default: 'Kalasalingam Academy of Research and Education'
   },
   department: {
     type: String,
@@ -57,7 +62,7 @@ const teamMemberSchema = new mongoose.Schema({
 const paymentHistorySchema = new mongoose.Schema({
   status: {
     type: String,
-    enum: ['PENDING', 'VERIFIED', 'REJECTED'],
+    enum: ['RESERVED', 'PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'],
     required: true
   },
   timestamp: {
@@ -78,8 +83,9 @@ const paymentHistorySchema = new mongoose.Schema({
 const paymentSchema = new mongoose.Schema({
   transactionId: {
     type: String,
-    required: [true, 'Transaction ID is required'],
-    trim: true
+    required: function() { return this.status !== 'RESERVED' && this.status !== 'EXPIRED'; },
+    trim: true,
+    default: ''
   },
   amountPaid: {
     type: Number,
@@ -87,12 +93,12 @@ const paymentSchema = new mongoose.Schema({
     default: 0
   },
   paymentScreenshot: {
-    url: { type: String, required: true },
-    publicId: { type: String, required: true }
+    url: { type: String, required: function() { return this.status !== 'RESERVED' && this.status !== 'EXPIRED'; }, default: '' },
+    publicId: { type: String, required: function() { return this.status !== 'RESERVED' && this.status !== 'EXPIRED'; }, default: '' }
   },
   status: {
     type: String,
-    enum: ['PENDING', 'VERIFIED', 'REJECTED'],
+    enum: ['RESERVED', 'PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'],
     default: 'PENDING',
     index: true
   },
@@ -151,9 +157,9 @@ const registrationSchema = new mongoose.Schema({
     index: true,
     validate: {
       validator: function(v) {
-        return /^\d{11}$/.test(v);
+        return /^\d{10,11}$/.test(v);
       },
-      message: 'Register number must be exactly 11 digits'
+      message: 'Register number must be 10 or 11 digits'
     }
   },
   leaderEmail: {
@@ -178,6 +184,11 @@ const registrationSchema = new mongoose.Schema({
       },
       message: 'Leader phone number must be exactly 10 digits'
     }
+  },
+  collegeName: {
+    type: String,
+    trim: true,
+    default: 'Kalasalingam Academy of Research and Education'
   },
   department: {
     type: String,
@@ -215,6 +226,16 @@ const registrationSchema = new mongoose.Schema({
   members: {
     type: [teamMemberSchema],
     default: []
+  },
+  reservationStatus: {
+    type: String,
+    enum: ['RESERVED', 'PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'],
+    default: 'PENDING',
+    index: true
+  },
+  reservationExpiresAt: {
+    type: Date,
+    index: true
   },
   payment: {
     type: paymentSchema,
