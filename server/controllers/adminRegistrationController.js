@@ -241,3 +241,27 @@ exports.getDashboardStats = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to fetch dashboard stats' });
   }
 };
+
+// ── DELETE REGISTRATION (ADMIN) ───────────────────────────────────────────────
+exports.deleteRegistration = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const registration = await Registration.findOne(buildIdQuery(id));
+    if (!registration) {
+      return res.status(404).json({ success: false, message: 'Registration not found' });
+    }
+
+    const eventId = registration.eventId;
+    await Registration.deleteOne({ _id: registration._id });
+
+    // Sync registeredCount for the event
+    const { calculateOccupiedSeats } = require('./registrationController');
+    const currentOccupied = await calculateOccupiedSeats(eventId);
+    await EventSettings.updateOne({ _id: eventId }, { registeredCount: currentOccupied });
+
+    return res.json({ success: true, message: 'Registration record deleted successfully' });
+  } catch (error) {
+    console.error('Delete registration error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete registration' });
+  }
+};

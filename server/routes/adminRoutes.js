@@ -8,6 +8,7 @@ const {
   getRegistrationById,
   verifyRegistration,
   rejectRegistration,
+  deleteRegistration,
   getDashboardStats
 } = require('../controllers/adminRegistrationController');
 
@@ -59,6 +60,7 @@ router.get('/registrations', getAllRegistrations);
 router.get('/registrations/:id', getRegistrationById);
 router.patch('/registrations/:id/verify', verifyRegistration);
 router.patch('/registrations/:id/reject', rejectRegistration);
+router.delete('/registrations/:id', deleteRegistration);
 
 // Export
 router.get('/export/excel', exportExcel);

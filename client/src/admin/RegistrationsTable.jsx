@@ -9,11 +9,12 @@ import {
   Printer,
   CheckCircle,
   XCircle,
-  Clock
+  Clock,
+  Trash2
 } from 'lucide-react';
 import Modal from '../components/Modal';
 import PrintRegistrationSlip from '../components/PrintRegistrationSlip';
-import { updatePaymentStatus, exportRegistrationsExcel } from '../services/registrationService';
+import { updatePaymentStatus, exportRegistrationsExcel, deleteRegistrationRecord } from '../services/registrationService';
 
 export default function RegistrationsTable({ registrations, selectedEventId, onUpdateList, isLoading = false, isReadOnly = false }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,6 +95,18 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
     setTimeout(() => {
       window.print();
     }, 300);
+  };
+
+  const handleDelete = async (item) => {
+    if (!window.confirm(`Are you sure you want to delete registration for ${item.fullName || item.leaderName} (${item.registerNumber})? This will free up the seat.`)) {
+      return;
+    }
+    try {
+      await deleteRegistrationRecord(item.id || item._id);
+      onUpdateList();
+    } catch (err) {
+      alert(err.message || 'Failed to delete registration record');
+    }
   };
 
   const handleResetFilters = () => {
@@ -326,6 +339,17 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
                           <Printer className="w-3 h-3 text-indigo-400" />
                           <span>Slip</span>
                         </button>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item)}
+                            className="px-2 py-1 rounded bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800 text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
+                            title="Delete registration record"
+                          >
+                            <Trash2 className="w-3 h-3 text-rose-400" />
+                            <span>Delete</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

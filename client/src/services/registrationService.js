@@ -227,3 +227,16 @@ export async function exportRegistrationsExcel(eventId, status = 'all') {
     alert(err.message || 'Failed to export Excel file');
   }
 }
+
+export async function deleteRegistrationRecord(id) {
+  if (!id) return;
+  try {
+    const res = await api.delete(`/admin/registrations/${id}`);
+    if (res?.success) {
+      return res;
+    }
+  } catch (err) {
+    console.error('[Registration Service] deleteRegistration error:', err.message);
+    throw err;
+  }
+}
