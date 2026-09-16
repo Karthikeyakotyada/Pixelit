@@ -577,17 +577,22 @@ exports.getRegistrationStatus = async (req, res) => {
       .sort({ registeredAt: -1 })
       .lean();
 
-    if (!registrations || registrations.length === 0) {
+    const activeOnlyRegistrations = (registrations || []).filter(
+      (reg) => reg.eventId && reg.eventId.status !== 'ENDED'
+    );
+
+    if (activeOnlyRegistrations.length === 0) {
       return res.status(404).json({
         success: false,
-        message: `No registration records found for College Register Number: ${normalized}`
+        message: `No active event registration records found for College Register Number: ${normalized}`
       });
     }
 
-    const formatted = registrations.map((reg) => ({
+    const formatted = activeOnlyRegistrations.map((reg) => ({
       _id: reg._id,
       eventId: reg.eventId?._id,
       eventName: reg.eventId?.eventName || 'Event',
+      eventStatus: reg.eventId?.status || 'ACTIVE',
       eventTagline: reg.eventId?.tagline || '',
       eventDate: reg.eventId?.eventDate || '',
       venue: reg.eventId?.venue || '',
