@@ -13,9 +13,9 @@ const teamMemberSchema = new mongoose.Schema({
     uppercase: true,
     validate: {
       validator: function(v) {
-        return /^\d{10,11}$/.test(v);
+        return /^\d{9,11}$/.test(v);
       },
-      message: 'Member register number must be 10 or 11 digits'
+      message: 'Member register number must be 9 to 11 digits'
     }
   },
   collegeName: {
@@ -85,7 +85,14 @@ const paymentSchema = new mongoose.Schema({
     type: String,
     required: function() { return this.status !== 'RESERVED' && this.status !== 'EXPIRED'; },
     trim: true,
-    default: ''
+    default: '',
+    validate: {
+      validator: function(v) {
+        if (!v || v === '') return true;
+        return /^\d{12}$/.test(v);
+      },
+      message: 'Transaction UTR Number must be exactly 12 digits'
+    }
   },
   amountPaid: {
     type: Number,
@@ -157,9 +164,9 @@ const registrationSchema = new mongoose.Schema({
     index: true,
     validate: {
       validator: function(v) {
-        return /^\d{10,11}$/.test(v);
+        return /^\d{9,11}$/.test(v);
       },
-      message: 'Register number must be 10 or 11 digits'
+      message: 'Register number must be 9 to 11 digits'
     }
   },
   leaderEmail: {

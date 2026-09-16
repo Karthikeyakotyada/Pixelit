@@ -1,0 +1,13 @@
+# Server Dependencies
+node_modules/
+
+# Environment Variables
+.env
+.env.*
+!.env.example
+
+# Logs & Exported data
+logs/
+*.log
+*.xlsx
+registrations.xlsx

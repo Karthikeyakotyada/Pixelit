@@ -31,7 +31,7 @@ export const YEARS_OF_STUDY = [
   "2nd Year",
   "3rd Year",
   "4th Year",
-  "Postgraduate / Research"
+  "Others"
 ];
 
 export const SECTIONS = ["A", "B", "C", "D", "E", "F", "Other"];

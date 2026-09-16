@@ -77,8 +77,8 @@ exports.reserveSeat = async (req, res) => {
       return res.status(400).json({ success: false, message: 'College Register Number is required' });
     }
     const normalizedRegisterNumber = String(registerNumber).trim().toUpperCase();
-    if (!/^\d{10,11}$/.test(normalizedRegisterNumber)) {
-      return res.status(400).json({ success: false, message: 'College Register Number must be 10 or 11 digits' });
+    if (!/^\d{9,11}$/.test(normalizedRegisterNumber)) {
+      return res.status(400).json({ success: false, message: 'College Register Number must be 9 to 11 digits' });
     }
 
     if (!leaderEmail || !String(leaderEmail).trim()) {
@@ -152,10 +152,10 @@ exports.reserveSeat = async (req, res) => {
 
     for (let i = 0; i < members.length; i++) {
       const regNum = String(members[i].registerNumber || '').trim().toUpperCase();
-      if (!/^\d{10,11}$/.test(regNum)) {
+      if (!/^\d{9,11}$/.test(regNum)) {
         return res.status(400).json({
           success: false,
-          message: `Team Member ${i + 1} Register Number must be 10 or 11 digits`
+          message: `Team Member ${i + 1} Register Number must be 9 to 11 digits`
         });
       }
       members[i].registerNumber = regNum;
@@ -387,7 +387,11 @@ exports.confirmPayment = async (req, res) => {
     const targetId = reservationId || registrationId;
 
     if (!transactionId || !String(transactionId).trim()) {
-      return res.status(400).json({ success: false, message: 'Transaction ID is required' });
+      return res.status(400).json({ success: false, message: '12-Digit Transaction UTR / Ref Number is required' });
+    }
+    const normalizedTxnId = String(transactionId).trim();
+    if (!/^\d{12}$/.test(normalizedTxnId)) {
+      return res.status(400).json({ success: false, message: 'Transaction UTR / Ref Number must be exactly 12 digits' });
     }
 
     if (!req.file) {
@@ -505,8 +509,12 @@ exports.resubmitPayment = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Payment resubmission is only allowed for REJECTED payments.' });
     }
 
-    if (transactionId) {
-      registration.payment.transactionId = transactionId.trim();
+    if (transactionId && transactionId.trim()) {
+      const normalizedTxnId = transactionId.trim();
+      if (!/^\d{12}$/.test(normalizedTxnId)) {
+        return res.status(400).json({ success: false, message: 'Transaction UTR / Ref Number must be exactly 12 digits' });
+      }
+      registration.payment.transactionId = normalizedTxnId;
     }
 
     if (req.file) {

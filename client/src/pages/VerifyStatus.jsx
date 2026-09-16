@@ -72,6 +72,11 @@ export default function VerifyStatus() {
     e.preventDefault();
     if (!recordId) return;
 
+    if (newTransactionId.trim() && !/^\d{12}$/.test(newTransactionId.trim())) {
+      setResubmitStatus({ type: 'error', message: 'Transaction UTR / Ref Number must be exactly 12 digits.' });
+      return;
+    }
+
     setResubmittingId(recordId);
     setResubmitStatus(null);
 
@@ -322,10 +327,13 @@ export default function VerifyStatus() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <input
                               type="text"
-                              placeholder="Updated UTR / Ref No"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={12}
+                              placeholder="Updated 12-Digit UTR / Ref No"
                               value={newTransactionId}
-                              onChange={(e) => setNewTransactionId(e.target.value)}
-                              className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white text-xs"
+                              onChange={(e) => setNewTransactionId(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                              className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white text-xs font-mono"
                             />
                             <input
                               type="file"

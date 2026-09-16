@@ -10,13 +10,16 @@ exports.adminLogin = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Username and password are required' });
     }
 
-    let admin = await Admin.findOne({ username: new RegExp(`^${username}$`, 'i') });
+    const adminId = (process.env.ADMIN_ID || 'pixelit').trim();
+    const adminPassword = process.env.ADMIN_PASSWORD || 'Pix90';
+
+    let admin = await Admin.findOne({ username: new RegExp(`^${username.trim()}$`, 'i') });
     if (!admin) {
-      if ((username.toLowerCase() === 'pixelit' || username.toLowerCase() === 'admin') && (password === 'Pix90' || password === 'password123' || password === 'admin123')) {
+      if (username.trim().toLowerCase() === adminId.toLowerCase() && password === adminPassword) {
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(password, salt);
         admin = await Admin.create({
-          username: username.trim(),
+          username: adminId,
           passwordHash,
           role: 'admin'
         });
@@ -27,11 +30,11 @@ exports.adminLogin = async (req, res) => {
 
     const isMatch = await bcrypt.compare(password, admin.passwordHash);
     if (!isMatch) {
-      // If default password changed or reset requested
-      if ((username.toLowerCase() === 'pixelit' || username.toLowerCase() === 'admin') && (password === 'Pix90' || password === 'password123' || password === 'admin123')) {
+      // If environment password updated, re-hash and sync password
+      if (username.trim().toLowerCase() === adminId.toLowerCase() && password === adminPassword) {
         const salt = await bcrypt.genSalt(10);
         admin.passwordHash = await bcrypt.hash(password, salt);
-        admin.username = username.trim();
+        admin.username = adminId;
         await admin.save();
       } else {
         return res.status(401).json({ success: false, message: 'Invalid credentials' });

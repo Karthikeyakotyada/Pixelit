@@ -23,13 +23,22 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
     const loadEvents = async () => {
-      setIsLoading(true);
       const events = await getPublicEvents();
-      setActiveEvents(events || []);
-      setIsLoading(false);
+      if (isMounted) {
+        setActiveEvents(events || []);
+        setIsLoading(false);
+      }
     };
     loadEvents();
+
+    // Auto-refresh every 4 seconds so when a 5-minute held seat expires, seats are freed and button auto re-enables!
+    const interval = setInterval(loadEvents, 4000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
   return (
@@ -112,6 +121,8 @@ export default function Home() {
               const cap = evt.registrationLimit || 150;
               const count = evt.registeredCount || 0;
               const capPercent = Math.min(100, Math.round((count / cap) * 100));
+              const isFull = count >= cap;
+              const canRegister = isOpen && !isFull;
 
               return (
                 <motion.div
@@ -122,9 +133,13 @@ export default function Home() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${
-                        isOpen ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/50' : 'bg-amber-950/70 text-amber-300 border-amber-800/50'
+                        !isOpen
+                          ? 'bg-red-950/70 text-red-300 border-red-800/50'
+                          : isFull
+                          ? 'bg-amber-950/70 text-amber-300 border-amber-800/50 animate-pulse'
+                          : 'bg-emerald-950/70 text-emerald-300 border-emerald-800/50'
                       }`}>
-                        {isOpen ? '● REGISTRATION OPEN' : '● REGISTRATION CLOSED'}
+                        {!isOpen ? '● REGISTRATION CLOSED' : isFull ? '● SEATS FULL (HELD)' : '● REGISTRATION OPEN'}
                       </span>
                       <span className="text-xs font-mono font-bold text-indigo-400">
                         ₹{evt.feePerMember} / member
@@ -178,15 +193,21 @@ export default function Home() {
 
                     <button
                       type="button"
-                      disabled={!isOpen}
-                      onClick={() => isOpen && navigate(`/register/${evt._id || evt.id}`)}
+                      disabled={!canRegister}
+                      onClick={() => canRegister && navigate(`/register/${evt._id || evt.id}`)}
                       className={`w-full min-h-[44px] py-2.5 px-4 rounded-2xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 ${
-                        isOpen 
+                        canRegister 
                           ? 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-lg shadow-indigo-950' 
                           : 'bg-zinc-800/80 text-zinc-500 cursor-not-allowed opacity-60 border border-zinc-800'
                       }`}
                     >
-                      <span>{isOpen ? 'Select Event & Register' : 'Registration Closed'}</span>
+                      <span>
+                        {!isOpen 
+                          ? 'Registration Closed' 
+                          : isFull 
+                          ? 'Seats Full (Hold Active)' 
+                          : 'Select Event & Register'}
+                      </span>
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>

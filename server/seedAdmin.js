@@ -19,8 +19,8 @@ const seedAdmin = async () => {
     console.log(`Connected to MongoDB at: ${mongoose.connection.name}`);
 
     // Target admin credentials
-    const targetUsername = 'Pixelit';
-    const targetPassword = 'Pix90';
+    const targetUsername = process.env.ADMIN_ID || 'pixelit';
+    const targetPassword = process.env.ADMIN_PASSWORD || 'Pix90';
 
     // Hash the password
     const salt = await bcrypt.genSalt(10);
@@ -28,14 +28,14 @@ const seedAdmin = async () => {
 
     // Upsert the admin user
     const admin = await Admin.findOneAndUpdate(
-      { $or: [{ username: 'Pixelit' }, { username: 'admin' }] },
+      { username: new RegExp(`^${targetUsername}$`, 'i') },
       { username: targetUsername, passwordHash: passwordHash, role: 'admin' },
       { upsert: true, new: true }
     );
 
     console.log('Successfully configured admin user:');
-    console.log('Username: Pixelit');
-    console.log('Password: Pix90');
+    console.log(`Username: ${targetUsername}`);
+    console.log(`Password: ${targetPassword}`);
   } catch (error) {
     console.error('Error seeding admin:', error);
   } finally {

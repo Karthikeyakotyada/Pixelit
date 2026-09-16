@@ -33,37 +33,63 @@ const createEmptyMember = () => ({
   roomNumber: ''
 });
 
+const defaultFormData = {
+  teamName: '',
+  leaderName: '',
+  registerNumber: '',
+  leaderEmail: '',
+  leaderPhone: '',
+  collegeSelect: 'Kalasalingam Academy of Research and Education',
+  customCollegeName: '',
+  department: '',
+  section: '',
+  year: '',
+  gender: 'Male',
+  residenceType: 'Day Scholar',
+  hostelName: '',
+  roomNumber: '',
+  transactionId: '',
+  paymentScreenshotFile: null
+};
+
+const getInitialDraft = () => {
+  try {
+    const saved = sessionStorage.getItem('pixelit_form_draft');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      return parsed || {};
+    }
+  } catch (e) {}
+  return {};
+};
+
 export default function Register() {
   const navigate = useNavigate();
   const { eventId: urlEventId } = useParams();
 
-  const [currentStep, setCurrentStep] = useState(1);
+  const initialDraft = getInitialDraft();
+
+  const [currentStep, setCurrentStep] = useState(() => initialDraft.currentStep || 1);
   const [eventData, setEventData] = useState(null);
   const [allPublicEvents, setAllPublicEvents] = useState([]);
   const [isLoadingEvent, setIsLoadingEvent] = useState(true);
-  const [showEventSelector, setShowEventSelector] = useState(false);
 
-  const [formData, setFormData] = useState({
-    teamName: '',
-    leaderName: '',
-    registerNumber: '',
-    leaderEmail: '',
-    leaderPhone: '',
-    collegeSelect: 'Kalasalingam Academy of Research and Education',
-    customCollegeName: '',
-    department: '',
-    section: '',
-    year: '',
-    gender: 'Male',
-    residenceType: 'Day Scholar',
-    hostelName: '',
-    roomNumber: '',
-    transactionId: '',
+  const [formData, setFormData] = useState(() => ({
+    ...defaultFormData,
+    ...(initialDraft.formData || {}),
     paymentScreenshotFile: null
-  });
+  }));
 
-  const [selectedTeamSize, setSelectedTeamSize] = useState(2);
-  const [teamMembers, setTeamMembers] = useState(() => Array.from({ length: 10 }, createEmptyMember));
+  const [selectedTeamSize, setSelectedTeamSize] = useState(() => initialDraft.selectedTeamSize || 2);
+  const [teamMembers, setTeamMembers] = useState(() => {
+    const members = Array.from({ length: 10 }, createEmptyMember);
+    if (Array.isArray(initialDraft.teamMembers)) {
+      initialDraft.teamMembers.forEach((m, idx) => {
+        if (idx < 10) members[idx] = { ...createEmptyMember(), ...m };
+      });
+    }
+    return members;
+  });
 
   const [screenshotPreview, setScreenshotPreview] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,6 +99,20 @@ export default function Register() {
   const [reservationId, setReservationId] = useState(null);
   const [reservationExpiresAt, setReservationExpiresAt] = useState(null);
   const [timeLeftSeconds, setTimeLeftSeconds] = useState(null);
+
+  // Auto-sync form data draft to sessionStorage on change
+  useEffect(() => {
+    try {
+      const { paymentScreenshotFile, ...serializableFormData } = formData;
+      const draft = {
+        formData: serializableFormData,
+        selectedTeamSize,
+        teamMembers,
+        currentStep
+      };
+      sessionStorage.setItem('pixelit_form_draft', JSON.stringify(draft));
+    } catch (e) {}
+  }, [formData, selectedTeamSize, teamMembers, currentStep]);
 
   useEffect(() => {
     try {
@@ -84,6 +124,11 @@ export default function Register() {
           setReservationExpiresAt(parsed.expiresAt);
         } else {
           sessionStorage.removeItem('pixelit_reservation');
+          setReservationId(null);
+          setReservationExpiresAt(null);
+          setTimeLeftSeconds(0);
+          setServerError('Your 5-minute seat reservation expired. All your details have been saved below. Click Proceed to Payment to reserve a new seat.');
+          setCurrentStep(1);
         }
       }
     } catch (e) {}
@@ -97,6 +142,15 @@ export default function Register() {
     const updateTimeLeft = () => {
       const diff = Math.max(0, Math.floor((new Date(reservationExpiresAt).getTime() - Date.now()) / 1000));
       setTimeLeftSeconds(diff);
+      if (diff === 0) {
+        try {
+          sessionStorage.removeItem('pixelit_reservation');
+        } catch (e) {}
+        setReservationId(null);
+        setReservationExpiresAt(null);
+        setServerError('Your 5-minute seat reservation expired. All your provided details are saved below. Click Proceed to Payment to reserve a new seat.');
+        setCurrentStep(1);
+      }
     };
     updateTimeLeft();
     const interval = setInterval(updateTimeLeft, 1000);
@@ -113,7 +167,10 @@ export default function Register() {
   const handleRestartRegistration = () => {
     try {
       sessionStorage.removeItem('pixelit_reservation');
+      sessionStorage.removeItem('pixelit_form_draft');
     } catch (e) {}
+    setFormData(defaultFormData);
+    setTeamMembers(Array.from({ length: 10 }, createEmptyMember));
     setReservationId(null);
     setReservationExpiresAt(null);
     setTimeLeftSeconds(null);
@@ -123,16 +180,16 @@ export default function Register() {
 
   const selectEvent = (evt) => {
     setEventData(evt);
-    setShowEventSelector(false);
     const mode = evt?.registrationMode || 'SOLO';
     const minS = mode === 'SOLO' ? 1 : Math.max(2, Number(evt?.minTeamSize) || 2);
     setSelectedTeamSize(minS);
   };
 
   useEffect(() => {
+    let isMounted = true;
     const loadEvent = async () => {
-      setIsLoadingEvent(true);
       const events = await getPublicEvents();
+      if (!isMounted) return;
       setAllPublicEvents(events || []);
 
       let targetId = urlEventId;
@@ -146,16 +203,24 @@ export default function Register() {
           selectEvent(found);
         } else {
           const evt = await getPublicEventById(targetId);
-          if (evt) selectEvent(evt);
+          if (evt && isMounted) selectEvent(evt);
         }
       }
 
-      if (!urlEventId && events && events.length > 1) {
-        setShowEventSelector(true);
+      if (!urlEventId && events && events.length > 0) {
+        // Automatically default to the active event URL if none provided in URL
+        navigate(`/register/${events[0]._id || events[0].id}`, { replace: true });
       }
       setIsLoadingEvent(false);
     };
     loadEvent();
+
+    // Auto-poll every 4 seconds to update capacity usage when 5-min holds expire
+    const interval = setInterval(loadEvent, 4000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, [urlEventId]);
 
   const registrationMode = eventData?.registrationMode || 'SOLO';
@@ -173,6 +238,8 @@ export default function Register() {
       value = value.replace(/\D/g, '').slice(0, 11);
     } else if (name === 'leaderPhone') {
       value = value.replace(/\D/g, '').slice(0, 10);
+    } else if (name === 'transactionId') {
+      value = value.replace(/\D/g, '').slice(0, 12);
     }
     setFormData(prev => ({ ...prev, [name]: value }));
   };
@@ -226,9 +293,9 @@ export default function Register() {
       return;
     }
 
-    const regNoRegex = /^\d{10,11}$/;
+    const regNoRegex = /^\d{9,11}$/;
     if (!regNoRegex.test(formData.registerNumber.trim())) {
-      setServerError('College Register Number must be 10 or 11 digits.');
+      setServerError('College Register Number must be 9 to 11 digits.');
       return;
     }
 
@@ -260,7 +327,7 @@ export default function Register() {
           return;
         }
         if (!regNoRegex.test(m.registerNumber.trim())) {
-          setServerError(`Team Member ${i + 1} Register Number must be 10 or 11 digits.`);
+          setServerError(`Team Member ${i + 1} Register Number must be 9 to 11 digits.`);
           return;
         }
         if (m.residenceType === 'Hosteller' && (!m.hostelName.trim() || !m.roomNumber.trim())) {
@@ -325,6 +392,10 @@ export default function Register() {
 
   const handleProceedToProof = () => {
     setServerError('');
+    if (timeLeftSeconds === 0 || (reservationExpiresAt && new Date(reservationExpiresAt).getTime() <= Date.now())) {
+      setServerError('Your 5-minute seat reservation has expired. Please restart registration to reserve a new seat.');
+      return;
+    }
     setCurrentStep(3);
   };
 
@@ -335,8 +406,13 @@ export default function Register() {
       setServerError('Your 5-minute seat reservation has expired. Please restart registration.');
       return;
     }
-    if (!formData.transactionId.trim() || !formData.paymentScreenshotFile) {
-      setServerError('Transaction ID and Payment Screenshot are required.');
+    const txnTrim = formData.transactionId.trim();
+    if (!txnTrim || !/^\d{12}$/.test(txnTrim)) {
+      setServerError('12-Digit Transaction UTR / Ref Number is required (must be exactly 12 digits).');
+      return;
+    }
+    if (!formData.paymentScreenshotFile) {
+      setServerError('Payment Screenshot proof is required.');
       return;
     }
 
@@ -395,6 +471,7 @@ export default function Register() {
       await confirmPayment(formPayload);
       try {
         sessionStorage.removeItem('pixelit_reservation');
+        sessionStorage.removeItem('pixelit_form_draft');
       } catch (e) {}
       const regNum = formData.registerNumber.trim().toUpperCase();
       navigate('/verify-status', { state: { registerNumber: regNum } });
@@ -407,31 +484,15 @@ export default function Register() {
 
   if (isLoadingEvent) return <div className="min-h-[70vh] flex items-center justify-center p-8 text-zinc-400">Loading Event Details...</div>;
 
-  if (showEventSelector && allPublicEvents.length > 0) {
+  if (!eventData) {
     return (
-      <div className="min-h-screen pb-24 text-zinc-100">
-        <div className="max-w-4xl mx-auto px-4 pt-10 space-y-6">
-          <div className="text-center space-y-2">
-            <span className="px-3 py-1 rounded-full text-[11px] font-mono font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 inline-block uppercase">Available Active Conclaves</span>
-            <h1 className="text-3xl font-extrabold text-white font-mono uppercase tracking-tight">Select Event to Register</h1>
-            <p className="text-xs text-zinc-400 max-w-md mx-auto">Multiple events are accepting registrations. Select an event below to proceed.</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {allPublicEvents.map((evt) => (
-              <div key={evt._id || evt.id} onClick={() => selectEvent(evt)} className="p-5 rounded-2xl bg-zinc-900/80 border border-zinc-800 hover:border-indigo-500/50 cursor-pointer transition-all space-y-3 shadow-lg hover:shadow-indigo-950/40">
-                <div className="flex justify-between items-start">
-                  <h3 className="font-extrabold text-white text-base font-mono uppercase">{evt.eventName}</h3>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">{evt.registrationMode === 'TEAM' ? `TEAM (${evt.minTeamSize}-${evt.maxTeamSize})` : 'SOLO'}</span>
-                </div>
-                {evt.tagline && <p className="text-xs text-zinc-400 line-clamp-2">{evt.tagline}</p>}
-                <div className="flex items-center justify-between text-xs font-mono pt-2 border-t border-zinc-800 text-zinc-400">
-                  <span>Fee: ₹{evt.feePerMember}/member</span>
-                  <span className="text-indigo-400 font-bold">Select Event →</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="min-h-[70vh] flex flex-col items-center justify-center p-8 text-center space-y-4 font-mono">
+        <AlertCircle className="w-12 h-12 text-amber-400 mx-auto animate-bounce" />
+        <h2 className="text-xl font-bold text-white uppercase tracking-tight">EVENT NOT FOUND OR INACTIVE</h2>
+        <p className="text-xs text-zinc-400 max-w-md mx-auto">The event you are trying to register for is no longer active or available.</p>
+        <button onClick={() => navigate('/')} className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all shadow-lg cursor-pointer">
+          RETURN TO HOME PAGE
+        </button>
       </div>
     );
   }
@@ -446,8 +507,10 @@ export default function Register() {
           <div className="p-6 rounded-3xl glass-panel border border-zinc-800/80 shadow-xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <span className={`w-2.5 h-2.5 rounded-full ${isClosed || isSoldOut ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
-                <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider">{isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'CAPACITY REACHED' : 'REGISTRATION OPEN'}</span>
+                <span className={`w-2.5 h-2.5 rounded-full ${isClosed ? 'bg-red-400' : isSoldOut ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400 animate-pulse'}`} />
+                <span className={`text-xs font-mono font-bold uppercase tracking-wider ${isClosed ? 'text-red-400' : isSoldOut ? 'text-amber-400' : 'text-emerald-400'}`}>
+                  {isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'SEATS FULL (HELD)' : 'REGISTRATION OPEN'}
+                </span>
               </div>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-mono uppercase tracking-tight">{eventData.eventName}</h1>
@@ -562,7 +625,7 @@ export default function Register() {
                   <input type="text" name="leaderName" required value={formData.leaderName} onChange={handleChange} placeholder="e.g. Rahul Kumar" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (10 or 11 digits)</label>
+                  <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (9 to 11 digits)</label>
                   <input type="text" name="registerNumber" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={formData.registerNumber} onChange={handleChange} placeholder="e.g. 2100030123" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                 </div>
                 <div>
@@ -644,7 +707,7 @@ export default function Register() {
                           <input type="text" required value={m.name} onChange={(e) => handleMemberChange(idx, 'name', e.target.value)} placeholder="e.g. Ananya Sharma" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
                         </div>
                         <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (10 or 11 digits)</label>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (9 to 11 digits)</label>
                           <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 2100030123" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                         </div>
                         <div>
@@ -702,7 +765,7 @@ export default function Register() {
                     : 'bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shadow-xl shadow-indigo-950'
                 }`}
               >
-                <span>{isReserving ? 'RESERVING SEAT...' : isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'CAPACITY REACHED' : 'PROCEED TO PAYMENT'}</span>
+                <span>{isReserving ? 'RESERVING SEAT...' : isClosed ? 'REGISTRATION CLOSED' : isSoldOut ? 'SEATS FULL (TEMPORARILY HELD)' : 'PROCEED TO PAYMENT'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -834,7 +897,7 @@ export default function Register() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono text-xs">
               <div>
                 <label className="block text-zinc-400 mb-1 font-semibold">12-Digit Transaction UTR / Ref No *</label>
-                <input type="text" name="transactionId" required value={formData.transactionId} onChange={handleChange} placeholder="e.g. 428901239845" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
+                <input type="text" name="transactionId" inputMode="numeric" pattern="[0-9]*" maxLength={12} required value={formData.transactionId} onChange={handleChange} placeholder="e.g. 428901239845" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
               </div>
               <div>
                 <label className="block text-zinc-400 mb-1 font-semibold">Payment Screenshot Proof *</label>

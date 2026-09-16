@@ -1,29 +1,42 @@
-# Logs
-logs
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Environment Files
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+client/.env
+client/.env.*
+
+# Logs & Temp files
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
+scratch/
+client/scratch/
 
-node_modules/
-server/node_modules/
-client/node_modules/
-dist
-dist-ssr
-*.local
-.env
+# Build outputs
+dist/
+dist-ssr/
+build/
+*.xlsx
+server/*.xlsx
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
+# OS & Editor files
 .DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json
+.idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-
-.env.local

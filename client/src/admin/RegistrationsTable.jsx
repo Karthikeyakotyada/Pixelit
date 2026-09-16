@@ -134,10 +134,12 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
             className="w-full lg:w-auto min-h-[44px] px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer font-mono"
             aria-label="Filter by Payment Status"
           >
-            <option value="ALL">All Payment Statuses</option>
+            <option value="ALL">Submitted Registrations</option>
             <option value="PENDING">Pending Review</option>
             <option value="VERIFIED">Verified</option>
             <option value="REJECTED">Rejected</option>
+            <option value="RESERVED">Unpaid Seat Holds</option>
+            <option value="EXPIRED">Expired Holds</option>
           </select>
 
           {/* Export Excel Button */}
@@ -272,31 +274,33 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
                               ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
                               : isRejected
                               ? 'bg-rose-950/60 text-rose-300 border-rose-800/60'
-                              : 'bg-amber-950/60 text-amber-300 border-amber-800/60'
+                              : pStatus === 'PENDING'
+                              ? 'bg-amber-950/60 text-amber-300 border-amber-800/60'
+                              : 'bg-zinc-900/80 text-zinc-400 border-zinc-700/60'
                           }`}>
                             {isVerified ? <CheckCircle className="w-3 h-3 text-emerald-400" /> : isRejected ? <XCircle className="w-3 h-3 text-rose-400" /> : <Clock className="w-3 h-3 text-amber-400" />}
                             <span>{pStatus}</span>
                           </span>
 
-                          {!isReadOnly && !isVerified && (
-                            <button
-                              type="button"
-                              onClick={() => handleVerify(item._id || item.id)}
-                              className="px-2 py-1 rounded bg-emerald-900/60 hover:bg-emerald-800 text-emerald-100 text-[10px] font-bold transition-colors cursor-pointer"
-                              title="Approve payment"
-                            >
-                              Verify
-                            </button>
-                          )}
-                          {!isReadOnly && !isRejected && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenRejectModal(item)}
-                              className="px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-100 text-[10px] font-bold transition-colors cursor-pointer"
-                              title="Reject payment"
-                            >
-                              Reject
-                            </button>
+                          {!isReadOnly && pStatus === 'PENDING' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleVerify(item._id || item.id)}
+                                className="px-2 py-1 rounded bg-emerald-900/60 hover:bg-emerald-800 text-emerald-100 text-[10px] font-bold transition-colors cursor-pointer"
+                                title="Approve payment"
+                              >
+                                Verify
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenRejectModal(item)}
+                                className="px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-100 text-[10px] font-bold transition-colors cursor-pointer"
+                                title="Reject payment"
+                              >
+                                Reject
+                              </button>
+                            </>
                           )}
                         </div>
                         {item.rejectionReason && (

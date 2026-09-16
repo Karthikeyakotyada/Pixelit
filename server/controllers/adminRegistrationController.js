@@ -12,9 +12,12 @@ exports.getAllRegistrations = async (req, res) => {
 
     const query = { eventId: new mongoose.Types.ObjectId(eventId) };
 
-    if (status !== 'all') {
+    if (status === 'all' || status === 'ALL') {
+      // By default, exclude unsubmitted temporary seat holds (RESERVED) and expired reservations (EXPIRED)
+      query['payment.status'] = { $in: ['PENDING', 'VERIFIED', 'REJECTED'] };
+    } else {
       const upper = status.toUpperCase();
-      if (!['PENDING', 'VERIFIED', 'REJECTED'].includes(upper)) {
+      if (!['PENDING', 'VERIFIED', 'REJECTED', 'RESERVED', 'EXPIRED'].includes(upper)) {
         return res.status(400).json({ success: false, message: 'Invalid payment status filter' });
       }
       query['payment.status'] = upper;
@@ -93,6 +96,10 @@ exports.verifyRegistration = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Cannot verify payment: Event is ended and read-only.' });
     }
 
+    if (['RESERVED', 'EXPIRED'].includes(registration.payment?.status)) {
+      return res.status(400).json({ success: false, message: 'Cannot verify payment: Participant has not submitted payment proof.' });
+    }
+
     if (registration.payment.status === 'VERIFIED') {
       return res.status(400).json({ success: false, message: 'Payment is already verified' });
     }
@@ -127,6 +134,10 @@ exports.rejectRegistration = async (req, res) => {
     const event = await EventSettings.findById(registration.eventId);
     if (event && event.status === 'ENDED') {
       return res.status(403).json({ success: false, message: 'Cannot reject payment: Event is ended and read-only.' });
+    }
+
+    if (['RESERVED', 'EXPIRED'].includes(registration.payment?.status)) {
+      return res.status(400).json({ success: false, message: 'Cannot reject payment: Participant has not submitted payment proof.' });
     }
 
     const rejectionReason = reason ? reason.trim() : 'Payment proof could not be verified';
