@@ -451,6 +451,7 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
               step="1"
               disabled={isReadOnly}
               value={formData.registrationLimit}
+              onWheel={(e) => e.target.blur()}
               onKeyDown={(e) => {
                 if (['-', '+', '.', 'e', 'E'].includes(e.key)) {
                   e.preventDefault();
@@ -472,6 +473,7 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
               name="feePerMember"
               disabled={isReadOnly}
               value={formData.feePerMember}
+              onWheel={(e) => e.target.blur()}
               onChange={handleInputChange}
               className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
               required
@@ -670,6 +672,7 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
                     min="2"
                     disabled={isReadOnly}
                     value={formData.minTeamSize}
+                    onWheel={(e) => e.target.blur()}
                     onChange={(e) => {
                       const val = Math.max(2, Number(e.target.value) || 2);
                       setFormData(prev => ({
@@ -689,6 +692,7 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
                     min={formData.minTeamSize || 2}
                     disabled={isReadOnly}
                     value={formData.maxTeamSize}
+                    onWheel={(e) => e.target.blur()}
                     onChange={(e) => {
                       const val = Math.max(Number(formData.minTeamSize) || 2, Number(e.target.value) || 2);
                       setFormData(prev => ({ ...prev, maxTeamSize: val }));

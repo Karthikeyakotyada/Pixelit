@@ -152,6 +152,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
                 min="1"
                 step="1"
                 value={formData.registrationLimit}
+                onWheel={(e) => e.target.blur()}
                 onKeyDown={(e) => {
                   if (['-', '+', '.', 'e', 'E'].includes(e.key)) {
                     e.preventDefault();
@@ -178,6 +179,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
                 type="number"
                 min="0"
                 value={formData.feePerMember}
+                onWheel={(e) => e.target.blur()}
                 onChange={(e) => setFormData(prev => ({ ...prev, feePerMember: e.target.value }))}
                 className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
               />
@@ -229,6 +231,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
                     type="number"
                     min="2"
                     value={formData.minTeamSize}
+                    onWheel={(e) => e.target.blur()}
                     onChange={(e) => {
                       const val = Math.max(2, Number(e.target.value) || 2);
                       setFormData(prev => ({
@@ -246,6 +249,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreate }) {
                     type="number"
                     min={formData.minTeamSize || 2}
                     value={formData.maxTeamSize}
+                    onWheel={(e) => e.target.blur()}
                     onChange={(e) => {
                       const val = Math.max(Number(formData.minTeamSize) || 2, Number(e.target.value) || 2);
                       setFormData(prev => ({ ...prev, maxTeamSize: val }));
