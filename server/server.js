@@ -51,9 +51,9 @@ app.get('/.well-known/appspecific/com.chrome.devtools.json', (req, res) => {
   res.status(200).json({});
 });
 
-// Global Request Timeout Middleware
+// Global Request Timeout Middleware (60s to allow image uploads to Cloudinary)
 app.use((req, res, next) => {
-  req.setTimeout(15000, () => {
+  req.setTimeout(60000, () => {
     if (!res.headersSent) {
       res.status(408).json({ success: false, message: 'Request Timeout' });
     }

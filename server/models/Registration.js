@@ -106,7 +106,7 @@ const paymentSchema = new mongoose.Schema({
   status: {
     type: String,
     enum: ['RESERVED', 'PENDING', 'VERIFIED', 'REJECTED', 'EXPIRED'],
-    default: 'PENDING',
+    default: 'RESERVED',
     index: true
   },
   rejectionReason: {
@@ -115,8 +115,7 @@ const paymentSchema = new mongoose.Schema({
     default: ''
   },
   submittedAt: {
-    type: Date,
-    default: Date.now
+    type: Date
   },
   verifiedAt: {
     type: Date
@@ -237,12 +236,16 @@ const registrationSchema = new mongoose.Schema({
   reservationStatus: {
     type: String,
     enum: ['RESERVED', 'PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'],
-    default: 'PENDING',
+    default: 'RESERVED',
     index: true
   },
   reservationExpiresAt: {
     type: Date,
     index: true
+  },
+  reservedAt: {
+    type: Date,
+    default: Date.now
   },
   payment: {
     type: paymentSchema,
@@ -250,7 +253,6 @@ const registrationSchema = new mongoose.Schema({
   },
   registeredAt: {
     type: Date,
-    default: Date.now,
     index: true
   }
 }, { timestamps: true, collection: 'registrations', toObject: { virtuals: true }, toJSON: { virtuals: true } });

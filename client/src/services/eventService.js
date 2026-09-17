@@ -40,7 +40,6 @@ export const GENDERS = [
   { id: "Male", label: "Male" },
   { id: "Female", label: "Female" },
   { id: "Other", label: "Other / Non-Binary" },
-  { id: "Prefer not to say", label: "Prefer not to say" }
 ];
 
 export const COLLEGES = [
@@ -52,6 +51,18 @@ export const RESIDENCE_TYPES = [
   "Day Scholar",
   "Hosteller"
 ];
+
+export const HOSTELS_BY_GENDER = {
+  Male: ["MH-1", "MH-2", "MH-3", "MH-6", "PG"],
+  Female: ["LH-1", "LH-2", "LH-3", "LH-4"],
+  Other: ["MH-1", "MH-2", "MH-3", "MH-6", "PG", "LH-1", "LH-2", "LH-3"]
+};
+
+export const getHostelOptions = (gender) => {
+  if (gender === 'Female') return HOSTELS_BY_GENDER.Female;
+  if (gender === 'Male') return HOSTELS_BY_GENDER.Male;
+  return HOSTELS_BY_GENDER.Other;
+};
 
 export async function getPublicEvents() {
   try {

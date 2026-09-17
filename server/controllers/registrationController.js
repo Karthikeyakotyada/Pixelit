@@ -6,14 +6,43 @@ const cloudinary = require('../config/cloudinary');
 
 function uploadBufferToCloudinary(buffer, folder) {
   return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
+    let settled = false;
+    const timeoutTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Cloudinary image upload timed out after 30 seconds. Please try uploading a smaller image.'));
+      }
+    }, 30000);
+
+    const uploadStream = cloudinary.uploader.upload_stream(
       { folder, resource_type: 'image' },
       (error, result) => {
+        clearTimeout(timeoutTimer);
+        if (settled) return;
+        settled = true;
         if (error) return reject(error);
         resolve(result);
       }
     );
-    Readable.from(buffer).pipe(stream);
+
+    const readStream = Readable.from(buffer);
+    readStream.on('error', (err) => {
+      clearTimeout(timeoutTimer);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+
+    uploadStream.on('error', (err) => {
+      clearTimeout(timeoutTimer);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+
+    readStream.pipe(uploadStream);
   });
 }
 
@@ -162,25 +191,36 @@ exports.reserveSeat = async (req, res) => {
     }
 
     const now = new Date();
+    const allRegNumbers = [normalizedRegisterNumber, ...members.map(m => m.registerNumber)];
 
-    // Check if an active unexpired or existing registration exists
+    // Check if an existing registration or reservation exists for this event
     let existingReg = await Registration.findOne({
       eventId,
       $or: [
-        { registerNumber: normalizedRegisterNumber },
-        { leaderEmail: normalizedEmail }
+        { registerNumber: { $in: allRegNumbers } },
+        { leaderEmail: normalizedEmail },
+        { 'members.registerNumber': { $in: allRegNumbers } }
       ]
     });
 
     if (existingReg) {
-      if (['PENDING', 'VERIFIED', 'APPROVED'].includes(existingReg.reservationStatus) || ['PENDING', 'VERIFIED'].includes(existingReg.payment?.status)) {
+      const pStatus = existingReg.payment?.status;
+      const rStatus = existingReg.reservationStatus;
+
+      // CASE 3: Actual submitted registration exists (PENDING, VERIFIED/APPROVED, REJECTED)
+      if (['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'].includes(pStatus) || ['PENDING', 'APPROVED', 'REJECTED'].includes(rStatus)) {
         return res.status(409).json({
           success: false,
           message: 'This Register Number or Email is already registered for this event.'
         });
       }
 
-      if (existingReg.reservationStatus === 'RESERVED' && existingReg.reservationExpiresAt && new Date(existingReg.reservationExpiresAt) > now) {
+      // CASE 1: Existing reservation is RESERVED and reservationExpiresAt is still in the future
+      if (
+        (rStatus === 'RESERVED' || pStatus === 'RESERVED') &&
+        existingReg.reservationExpiresAt &&
+        new Date(existingReg.reservationExpiresAt) > now
+      ) {
         existingReg.leaderName = leaderName.trim();
         existingReg.leaderPhone = normalizedPhone;
         existingReg.collegeName = collegeName?.trim() || 'Kalasalingam Academy of Research and Education';
@@ -194,6 +234,9 @@ exports.reserveSeat = async (req, res) => {
         existingReg.teamSize = validatedTeamSize;
         existingReg.members = members;
         await existingReg.save();
+
+        const currentOccupied = await calculateOccupiedSeats(eventId);
+        await EventSettings.updateOne({ _id: eventId }, { registeredCount: currentOccupied });
 
         return res.status(200).json({
           success: true,
@@ -209,11 +252,11 @@ exports.reserveSeat = async (req, res) => {
         });
       }
 
-      // Sync registeredCount with actual active occupied seats before atomic conditional check
+      // CASE 2: Existing reservation is RESERVED/EXPIRED BUT reservationExpiresAt has passed
+      // Treat as expired, recalculate capacity and re-reserve atomically
       const currentOccupied = await calculateOccupiedSeats(eventId);
       await EventSettings.updateOne({ _id: eventId }, { registeredCount: currentOccupied });
 
-      // If expired or rejected, re-reserve with strict atomic MongoDB document lock
       const reservedEvent = await EventSettings.findOneAndUpdate(
         {
           _id: eventId,
@@ -236,12 +279,17 @@ exports.reserveSeat = async (req, res) => {
         });
       }
 
-      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins hold
       existingReg.reservationStatus = 'RESERVED';
       existingReg.reservationExpiresAt = expiresAt;
+      existingReg.reservedAt = new Date();
+      existingReg.registeredAt = null;
+      existingReg.registrationMode = mode;
       existingReg.teamSize = validatedTeamSize;
       existingReg.teamName = mode === 'TEAM' && teamName ? teamName.trim() : (teamName ? teamName.trim() : `Solo-${normalizedRegisterNumber}`);
       existingReg.leaderName = leaderName.trim();
+      existingReg.registerNumber = normalizedRegisterNumber;
+      existingReg.leaderEmail = normalizedEmail;
       existingReg.leaderPhone = normalizedPhone;
       existingReg.collegeName = collegeName?.trim() || 'Kalasalingam Academy of Research and Education';
       existingReg.department = department?.trim() || 'N/A';
@@ -257,7 +305,7 @@ exports.reserveSeat = async (req, res) => {
         amountPaid: (event.feePerMember || 200) * validatedTeamSize,
         paymentScreenshot: { url: '', publicId: '' },
         status: 'RESERVED',
-        submittedAt: new Date()
+        submittedAt: null
       };
 
       try {
@@ -281,11 +329,10 @@ exports.reserveSeat = async (req, res) => {
       });
     }
 
-    // Sync registeredCount on EventSettings with actual current occupied seats in DB before capacity check
+    // New registration reservation — Sync count & check capacity
     const currentOccupied = await calculateOccupiedSeats(eventId);
     await EventSettings.updateOne({ _id: eventId }, { registeredCount: currentOccupied });
 
-    // New registration reservation — STRICT ATOMIC MONGO CONDITIONAL LOCK ($expr + $inc)
     const reservedEvent = await EventSettings.findOneAndUpdate(
       {
         _id: eventId,
@@ -308,7 +355,7 @@ exports.reserveSeat = async (req, res) => {
       });
     }
 
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins hold
     const amountPaid = (event.feePerMember || 200) * validatedTeamSize;
 
     let registration;
@@ -333,31 +380,20 @@ exports.reserveSeat = async (req, res) => {
         members,
         reservationStatus: 'RESERVED',
         reservationExpiresAt: expiresAt,
+        reservedAt: new Date(),
+        registeredAt: null,
         payment: {
           transactionId: '',
           amountPaid,
           paymentScreenshot: { url: '', publicId: '' },
           status: 'RESERVED',
-          submittedAt: new Date()
+          submittedAt: null
         }
       });
     } catch (createErr) {
       await EventSettings.findByIdAndUpdate(eventId, { $inc: { registeredCount: -validatedTeamSize } });
       throw createErr;
     }
-
-    return res.status(201).json({
-      success: true,
-      message: 'Seat reserved for 5 minutes',
-      data: {
-        reservationId: registration._id,
-        registrationId: registration._id,
-        eventId,
-        teamSize: validatedTeamSize,
-        reservationExpiresAt: expiresAt,
-        serverTime: new Date()
-      }
-    });
 
     return res.status(201).json({
       success: true,
@@ -380,7 +416,7 @@ exports.reserveSeat = async (req, res) => {
   }
 };
 
-// ── STEP 3: CONFIRM PAYMENT & PERMANENT SEAT HOLD ──────────────────────────
+// ── STEP 3: CONFIRM PAYMENT & TRANSITION TO PENDING REVIEW ────────────────
 exports.confirmPayment = async (req, res) => {
   try {
     const { reservationId, registrationId, transactionId, registerNumber } = req.body;
@@ -414,7 +450,12 @@ exports.confirmPayment = async (req, res) => {
     const now = Date.now();
     const expiresAt = registration.reservationExpiresAt ? new Date(registration.reservationExpiresAt).getTime() : 0;
 
-    if (registration.reservationStatus === 'EXPIRED' || (registration.reservationStatus === 'RESERVED' && expiresAt <= now)) {
+    // Strict server-side 5-minute reservation expiry check
+    if (
+      registration.reservationStatus === 'EXPIRED' ||
+      registration.payment?.status === 'EXPIRED' ||
+      (registration.reservationStatus === 'RESERVED' && expiresAt > 0 && expiresAt <= now)
+    ) {
       registration.reservationStatus = 'EXPIRED';
       registration.payment.status = 'EXPIRED';
       await registration.save();
@@ -426,19 +467,22 @@ exports.confirmPayment = async (req, res) => {
 
     const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'payment-screenshots');
 
-    registration.payment.transactionId = transactionId.trim();
+    const submittedDate = new Date();
+    registration.payment.transactionId = normalizedTxnId;
     registration.payment.paymentScreenshot = {
       url: uploadResult.secure_url,
       publicId: uploadResult.public_id
     };
-    registration.payment.status = 'PENDING';
-    registration.payment.submittedAt = new Date();
+    registration.payment.status = 'PENDING'; // Transition RESERVED -> PENDING_REVIEW
+    registration.payment.submittedAt = submittedDate;
     registration.payment.history.push({
       status: 'PENDING',
-      timestamp: new Date(),
+      timestamp: submittedDate,
       actionBy: 'participant'
     });
-    registration.reservationStatus = 'PENDING';
+    registration.reservationStatus = 'PENDING'; // Transition RESERVED -> PENDING_REVIEW
+    registration.registeredAt = submittedDate;
+    registration.reservationExpiresAt = null; // Invalidate/clear active 5-minute hold timer
 
     await registration.save();
 
@@ -448,7 +492,8 @@ exports.confirmPayment = async (req, res) => {
       data: {
         _id: registration._id,
         registerNumber: registration.registerNumber,
-        paymentStatus: registration.payment.status
+        paymentStatus: registration.payment.status,
+        submittedAt: registration.payment.submittedAt
       }
     });
   } catch (error) {
@@ -519,7 +564,7 @@ exports.resubmitPayment = async (req, res) => {
 
     if (req.file) {
       if (registration.payment.paymentScreenshot?.publicId) {
-        await cloudinary.uploader.destroy(registration.payment.paymentScreenshot.publicId).catch(() => {});
+        await cloudinary.uploader.destroy(registration.payment.paymentScreenshot.publicId).catch(() => { });
       }
       const uploadResult = await uploadBufferToCloudinary(req.file.buffer, 'payment-screenshots');
       registration.payment.paymentScreenshot = {
@@ -556,6 +601,8 @@ exports.resubmitPayment = async (req, res) => {
 };
 
 // ── VERIFY STATUS BY COLLEGE REGISTER NUMBER ───────────────────────────────
+// Participant status lookup ONLY returns actual submitted registrations (PENDING, VERIFIED/APPROVED, REJECTED).
+// It strictly excludes temporary RESERVED and EXPIRED seat holds.
 exports.getRegistrationStatus = async (req, res) => {
   try {
     const rawInput = req.params.registerNumber || '';
@@ -569,12 +616,14 @@ exports.getRegistrationStatus = async (req, res) => {
       $or: [
         { registerNumber: normalized },
         { "members.registerNumber": normalized }
-      ]
+      ],
+      'payment.status': { $in: ['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'] },
+      reservationStatus: { $nin: ['RESERVED', 'EXPIRED'] }
     };
 
     const registrations = await Registration.find(query)
       .populate('eventId', 'eventName tagline eventDate venue venueAddress status feePerMember registrationMode whatsappGroups')
-      .sort({ registeredAt: -1 })
+      .sort({ registeredAt: -1, createdAt: -1 })
       .lean();
 
     const activeOnlyRegistrations = (registrations || []).filter(
@@ -627,7 +676,7 @@ exports.getRegistrationStatus = async (req, res) => {
       transactionId: reg.payment?.transactionId || '',
       paymentStatus: reg.payment?.status || 'PENDING',
       rejectionReason: reg.payment?.status === 'REJECTED' ? reg.payment?.rejectionReason : undefined,
-      registeredAt: reg.registeredAt
+      registeredAt: reg.registeredAt || reg.payment?.submittedAt || reg.createdAt
     }));
 
     return res.json({
@@ -663,19 +712,38 @@ exports.checkEligibility = async (req, res) => {
     }
 
     const conflicts = [];
+    const now = new Date();
 
     if (teamName && teamName.trim()) {
-      const exists = await Registration.exists({ eventId, teamName: teamName.trim() });
+      const exists = await Registration.exists({
+        eventId,
+        teamName: teamName.trim(),
+        $or: [
+          { 'payment.status': { $in: ['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'] } },
+          { reservationStatus: 'RESERVED', reservationExpiresAt: { $gt: now } }
+        ]
+      });
       if (exists) conflicts.push('Team name is already taken for this event');
     }
 
     if (leaderEmail && leaderEmail.trim()) {
-      const exists = await Registration.exists({ eventId, leaderEmail: leaderEmail.toLowerCase().trim() });
+      const exists = await Registration.exists({
+        eventId,
+        leaderEmail: leaderEmail.toLowerCase().trim(),
+        $or: [
+          { 'payment.status': { $in: ['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'] } },
+          { reservationStatus: 'RESERVED', reservationExpiresAt: { $gt: now } }
+        ]
+      });
       if (exists) conflicts.push('Leader email is already registered for this event');
     }
 
     if (transactionId && transactionId.trim()) {
-      const exists = await Registration.exists({ eventId, 'payment.transactionId': transactionId.trim() });
+      const exists = await Registration.exists({
+        eventId,
+        'payment.transactionId': transactionId.trim(),
+        'payment.status': { $in: ['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'] }
+      });
       if (exists) conflicts.push('Transaction ID has already been submitted for this event');
     }
 
@@ -684,8 +752,16 @@ exports.checkEligibility = async (req, res) => {
       const existing = await Registration.find({
         eventId,
         $or: [
-          { registerNumber: { $in: upper } },
-          { 'members.registerNumber': { $in: upper } }
+          { 'payment.status': { $in: ['PENDING', 'VERIFIED', 'APPROVED', 'REJECTED'] } },
+          { reservationStatus: 'RESERVED', reservationExpiresAt: { $gt: now } }
+        ],
+        $and: [
+          {
+            $or: [
+              { registerNumber: { $in: upper } },
+              { 'members.registerNumber': { $in: upper } }
+            ]
+          }
         ]
       }).select('registerNumber members.registerNumber').lean();
 
@@ -712,4 +788,4 @@ exports.checkEligibility = async (req, res) => {
     console.error('Check eligibility error:', error);
     return res.status(500).json({ success: false, message: 'Eligibility check failed' });
   }
-};
+};

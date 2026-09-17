@@ -143,7 +143,22 @@ exports.createEvent = async (req, res) => {
       contactEmail: contactEmail ? contactEmail.trim() : '',
       contactPhone: contactPhone ? contactPhone.trim() : '',
       status: 'DRAFT',
-      registrationStatus: 'CLOSED'
+      registrationStatus: 'CLOSED',
+      formFields: req.body.formFields ? {
+        showDepartment: req.body.formFields.showDepartment !== false,
+        showYear: req.body.formFields.showYear !== false,
+        showSection: req.body.formFields.showSection !== false,
+        showGender: req.body.formFields.showGender !== false,
+        showResidenceType: req.body.formFields.showResidenceType !== false,
+        showCollegeName: req.body.formFields.showCollegeName !== false
+      } : {
+        showDepartment: true,
+        showYear: true,
+        showSection: true,
+        showGender: true,
+        showResidenceType: true,
+        showCollegeName: true
+      }
     });
 
     await newEvent.save();
@@ -158,7 +173,7 @@ exports.createEvent = async (req, res) => {
 const EDITABLE_FIELDS = [
   'eventName', 'tagline', 'eventDescription', 'eventDate', 'startTime', 'endTime',
   'venue', 'venueAddress', 'registrationLimit', 'feePerMember', 'registrationMode', 'minTeamSize',
-  'maxTeamSize', 'upiId', 'instructions', 'contactEmail', 'contactPhone'
+  'maxTeamSize', 'upiId', 'instructions', 'contactEmail', 'contactPhone', 'formFields'
 ];
 
 exports.updateSettings = async (req, res) => {

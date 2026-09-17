@@ -18,7 +18,7 @@ import {
   Clock
 } from 'lucide-react';
 import StepIndicator from '../components/StepIndicator';
-import { COLLEGES, YEARS_OF_STUDY, GENDERS, RESIDENCE_TYPES, getPublicEventById, getPublicEvents } from '../services/eventService';
+import { COLLEGES, YEARS_OF_STUDY, GENDERS, RESIDENCE_TYPES, getHostelOptions, getPublicEventById, getPublicEvents } from '../services/eventService';
 import { reserveSeat, confirmPayment, createRegistration } from '../services/registrationService';
 
 const createEmptyMember = () => ({
@@ -139,6 +139,10 @@ export default function Register() {
       setTimeLeftSeconds(null);
       return;
     }
+    // Pause timer countdown & prevent expiry resets while payment submission is in progress
+    if (isSubmitting) {
+      return;
+    }
     const updateTimeLeft = () => {
       const diff = Math.max(0, Math.floor((new Date(reservationExpiresAt).getTime() - Date.now()) / 1000));
       setTimeLeftSeconds(diff);
@@ -155,7 +159,7 @@ export default function Register() {
     updateTimeLeft();
     const interval = setInterval(updateTimeLeft, 1000);
     return () => clearInterval(interval);
-  }, [reservationExpiresAt]);
+  }, [reservationExpiresAt, isSubmitting]);
 
   const formatCountdown = (totalSec) => {
     if (totalSec === null || totalSec === undefined) return '05:00';
@@ -240,18 +244,38 @@ export default function Register() {
       value = value.replace(/\D/g, '').slice(0, 10);
     } else if (name === 'transactionId') {
       value = value.replace(/\D/g, '').slice(0, 12);
+    } else if (name === 'roomNumber') {
+      value = value.replace(/\D/g, '');
     }
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData(prev => {
+      const updated = { ...prev, [name]: value };
+      if (name === 'gender' || name === 'residenceType') {
+        const validOptions = getHostelOptions(updated.gender);
+        if (updated.residenceType === 'Hosteller' && updated.hostelName && !validOptions.includes(updated.hostelName)) {
+          updated.hostelName = '';
+        }
+      }
+      return updated;
+    });
   };
 
   const handleMemberChange = (index, field, value) => {
     let cleanValue = value;
     if (field === 'registerNumber') {
       cleanValue = value.replace(/\D/g, '').slice(0, 11);
+    } else if (field === 'roomNumber') {
+      cleanValue = value.replace(/\D/g, '');
     }
     setTeamMembers(prev => {
       const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: cleanValue };
+      const member = { ...updated[index], [field]: cleanValue };
+      if (field === 'gender' || field === 'residenceType') {
+        const validOptions = getHostelOptions(member.gender);
+        if (member.residenceType === 'Hosteller' && member.hostelName && !validOptions.includes(member.hostelName)) {
+          member.hostelName = '';
+        }
+      }
+      updated[index] = member;
       return updated;
     });
   };
@@ -266,6 +290,15 @@ export default function Register() {
 
   const unitFee = eventData?.feePerMember || 200;
   const totalAmount = unitFee * currentTeamSize;
+
+  const activeFormFields = eventData?.formFields || {
+    showDepartment: true,
+    showYear: true,
+    showSection: true,
+    showGender: true,
+    showResidenceType: true,
+    showCollegeName: true
+  };
 
   const handleProceedToPayment = async (e) => {
     e.preventDefault();
@@ -283,13 +316,23 @@ export default function Register() {
       }
     }
 
-    if (formData.collegeSelect === 'Other' && !formData.customCollegeName.trim()) {
+    if (activeFormFields.showCollegeName !== false && formData.collegeSelect === 'Other' && !formData.customCollegeName.trim()) {
       setServerError('Please specify your College Name.');
       return;
     }
 
-    if (!formData.leaderName.trim() || !formData.registerNumber.trim() || !formData.leaderEmail.trim() || !formData.leaderPhone.trim() || !formData.department.trim() || !formData.year) {
+    if (!formData.leaderName.trim() || !formData.registerNumber.trim() || !formData.leaderEmail.trim() || !formData.leaderPhone.trim()) {
       setServerError(`Please fill in all required credentials for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
+      return;
+    }
+
+    if (activeFormFields.showDepartment !== false && !formData.department.trim()) {
+      setServerError(`Please specify Department for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
+      return;
+    }
+
+    if (activeFormFields.showYear !== false && !formData.year) {
+      setServerError(`Please specify Year of Study for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
       return;
     }
 
@@ -311,9 +354,13 @@ export default function Register() {
       return;
     }
 
-    if (formData.residenceType === 'Hosteller') {
+    if (activeFormFields.showResidenceType !== false && formData.residenceType === 'Hosteller') {
       if (!formData.hostelName.trim() || !formData.roomNumber.trim()) {
         setServerError(`Please specify Hostel Name and Room Number for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
+        return;
+      }
+      if (!/^\d+$/.test(formData.roomNumber.trim())) {
+        setServerError(`Room Number must contain numbers only for ${registrationMode === 'TEAM' ? 'Team Leader' : 'Participant'}.`);
         return;
       }
     }
@@ -322,17 +369,31 @@ export default function Register() {
       const neededMembersCount = currentTeamSize - 1;
       for (let i = 0; i < neededMembersCount; i++) {
         const m = teamMembers[i];
-        if (!m.name.trim() || !m.registerNumber.trim() || !m.department.trim() || !m.year) {
+        if (!m.name.trim() || !m.registerNumber.trim()) {
           setServerError(`Please fill in all required credentials for Team Member ${i + 1}.`);
+          return;
+        }
+        if (activeFormFields.showDepartment !== false && !m.department.trim()) {
+          setServerError(`Please specify Department for Team Member ${i + 1}.`);
+          return;
+        }
+        if (activeFormFields.showYear !== false && !m.year) {
+          setServerError(`Please specify Year of Study for Team Member ${i + 1}.`);
           return;
         }
         if (!regNoRegex.test(m.registerNumber.trim())) {
           setServerError(`Team Member ${i + 1} Register Number must be 9 to 11 digits.`);
           return;
         }
-        if (m.residenceType === 'Hosteller' && (!m.hostelName.trim() || !m.roomNumber.trim())) {
-          setServerError(`Please specify Hostel Name and Room Number for Team Member ${i + 1}.`);
-          return;
+        if (activeFormFields.showResidenceType !== false && m.residenceType === 'Hosteller') {
+          if (!m.hostelName.trim() || !m.roomNumber.trim()) {
+            setServerError(`Please specify Hostel Name and Room Number for Team Member ${i + 1}.`);
+            return;
+          }
+          if (!/^\d+$/.test(m.roomNumber.trim())) {
+            setServerError(`Room Number must contain numbers only for Team Member ${i + 1}.`);
+            return;
+          }
         }
       }
     }
@@ -523,7 +584,9 @@ export default function Register() {
         )}
         {currentStep > 1 && (
           <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-3 font-mono text-xs shadow-xl transition-all ${
-            timeLeftSeconds === 0
+            isSubmitting
+              ? 'bg-emerald-950/90 border-emerald-800 text-emerald-200'
+              : timeLeftSeconds === 0
               ? 'bg-red-950/90 border-red-800 text-red-200'
               : timeLeftSeconds !== null && timeLeftSeconds < 60
               ? 'bg-amber-950/90 border-amber-800/80 text-amber-200 animate-pulse'
@@ -531,25 +594,37 @@ export default function Register() {
           }`}>
             <div className="flex items-center gap-3">
               <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                timeLeftSeconds === 0
+                isSubmitting
+                  ? 'bg-emerald-900/50 border-emerald-700 text-emerald-300'
+                  : timeLeftSeconds === 0
                   ? 'bg-red-900/50 border-red-700 text-red-300'
                   : 'bg-indigo-900/50 border-indigo-700 text-indigo-300'
               }`}>
-                <Clock className={`w-5 h-5 ${timeLeftSeconds !== null && timeLeftSeconds > 0 && timeLeftSeconds < 60 ? 'animate-bounce text-amber-300' : ''}`} />
+                <Clock className={`w-5 h-5 ${isSubmitting ? 'animate-spin text-emerald-300' : timeLeftSeconds !== null && timeLeftSeconds > 0 && timeLeftSeconds < 60 ? 'animate-bounce text-amber-300' : ''}`} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-white uppercase text-xs">
-                    {timeLeftSeconds === 0 ? 'SEAT RESERVATION EXPIRED' : `SEAT RESERVED (${currentTeamSize > 1 ? `${currentTeamSize} MEMBERS` : '1 SEAT'})`}
+                    {isSubmitting
+                      ? 'SUBMITTING PAYMENT PROOF...'
+                      : timeLeftSeconds === 0
+                      ? 'SEAT RESERVATION EXPIRED'
+                      : `SEAT RESERVED (${currentTeamSize > 1 ? `${currentTeamSize} MEMBERS` : '1 SEAT'})`}
                   </span>
                   {timeLeftSeconds !== 0 && (
-                    <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 uppercase font-bold">
-                      TEMPORARY HOLD
+                    <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold border ${
+                      isSubmitting
+                        ? 'bg-emerald-900 text-emerald-300 border-emerald-700'
+                        : 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                    }`}>
+                      {isSubmitting ? 'PAUSED' : 'TEMPORARY HOLD'}
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-zinc-400 mt-0.5">
-                  {timeLeftSeconds === 0
+                  {isSubmitting
+                    ? 'Timer is paused while your payment proof image is being uploaded and verified...'
+                    : timeLeftSeconds === 0
                     ? 'Your 5-minute seat reservation has expired. Please restart registration to reserve a new seat.'
                     : 'Complete payment and upload screenshot proof before the timer expires.'}
                 </p>
@@ -557,7 +632,7 @@ export default function Register() {
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              {timeLeftSeconds === 0 ? (
+              {timeLeftSeconds === 0 && !isSubmitting ? (
                 <button
                   type="button"
                   onClick={handleRestartRegistration}
@@ -567,13 +642,17 @@ export default function Register() {
                 </button>
               ) : (
                 <div className="text-right">
-                  <span className="text-[10px] text-zinc-400 block uppercase mb-0.5">TIME REMAINING</span>
+                  <span className="text-[10px] text-zinc-400 block uppercase mb-0.5">
+                    {isSubmitting ? 'STATUS' : 'TIME REMAINING'}
+                  </span>
                   <span className={`text-lg font-black px-3.5 py-1 rounded-xl font-mono border inline-block ${
-                    timeLeftSeconds !== null && timeLeftSeconds < 60
+                    isSubmitting
+                      ? 'bg-emerald-900 border-emerald-700 text-emerald-200 animate-pulse'
+                      : timeLeftSeconds !== null && timeLeftSeconds < 60
                       ? 'bg-red-900 border-red-700 text-white animate-pulse'
                       : 'bg-indigo-900 border-indigo-700 text-white'
                   }`}>
-                    {formatCountdown(timeLeftSeconds)}
+                    {isSubmitting ? 'PAUSED' : formatCountdown(timeLeftSeconds)}
                   </span>
                 </div>
               )}
@@ -636,59 +715,78 @@ export default function Register() {
                   <label className="block text-zinc-400 mb-1 font-semibold">Phone Number * (10 digits)</label>
                   <input type="tel" name="leaderPhone" inputMode="numeric" pattern="[0-9]*" maxLength={10} required value={formData.leaderPhone} onChange={handleChange} placeholder="e.g. 9876543210" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
                 </div>
-                <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
-                  <input type="text" name="department" required value={formData.department} onChange={handleChange} placeholder="e.g. CSE / IT / ECE" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
-                </div>
-                <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
-                  <select name="year" required value={formData.year} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                    <option value="" disabled>Select Year</option>
-                    {YEARS_OF_STUDY.map((y, i) => <option key={i} value={y}>{y}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Section</label>
-                  <input type="text" name="section" value={formData.section} onChange={handleChange} placeholder="e.g. K" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
-                </div>
-                <div>
-                  <label className="block text-zinc-400 mb-1 font-semibold">Gender *</label>
-                  <select name="gender" required value={formData.gender} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                    {GENDERS.map((g, i) => <option key={i} value={g.id}>{g.label}</option>)}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-zinc-400 mb-1 font-semibold">Residence Type *</label>
-                  <select name="residenceType" required value={formData.residenceType} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                    {RESIDENCE_TYPES.map((r, i) => <option key={i} value={r}>{r}</option>)}
-                  </select>
-                </div>
-                {formData.residenceType === 'Hosteller' && (
-                  <>
-                    <div>
-                      <label className="block text-zinc-400 mb-1 font-semibold">Hostel Name *</label>
-                      <input type="text" name="hostelName" required={formData.residenceType === 'Hosteller'} value={formData.hostelName} onChange={handleChange} placeholder="e.g. MH / LH" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <div>
-                      <label className="block text-zinc-400 mb-1 font-semibold">Room Number *</label>
-                      <input type="text" name="roomNumber" required={formData.residenceType === 'Hosteller'} value={formData.roomNumber} onChange={handleChange} placeholder="e.g. 402" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
-                    </div>
-                  </>
-                )}
-                <div className="sm:col-span-2 space-y-4">
+                {activeFormFields.showDepartment !== false && (
                   <div>
-                    <label className="block text-zinc-400 mb-1 font-semibold">College Name *</label>
-                    <select name="collegeSelect" required value={formData.collegeSelect} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                      {COLLEGES.map((c, i) => <option key={i} value={c}>{c}</option>)}
+                    <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
+                    <input type="text" name="department" required={activeFormFields.showDepartment !== false} value={formData.department} onChange={handleChange} placeholder="e.g. CSE / IT / ECE" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                  </div>
+                )}
+                {activeFormFields.showYear !== false && (
+                  <div>
+                    <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
+                    <select name="year" required={activeFormFields.showYear !== false} value={formData.year} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                      <option value="" disabled>Select Year</option>
+                      {YEARS_OF_STUDY.map((y, i) => <option key={i} value={y}>{y}</option>)}
                     </select>
                   </div>
-                  {formData.collegeSelect === 'Other' && (
-                    <div>
-                      <label className="block text-zinc-400 mb-1 font-semibold">Specify College Name *</label>
-                      <input type="text" name="customCollegeName" required={formData.collegeSelect === 'Other'} value={formData.customCollegeName} onChange={handleChange} placeholder="Enter your college name" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                )}
+                {activeFormFields.showSection !== false && (
+                  <div>
+                    <label className="block text-zinc-400 mb-1 font-semibold">Section</label>
+                    <input type="text" name="section" value={formData.section} onChange={handleChange} placeholder="e.g. K" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                  </div>
+                )}
+                {activeFormFields.showGender !== false && (
+                  <div>
+                    <label className="block text-zinc-400 mb-1 font-semibold">Gender *</label>
+                    <select name="gender" required={activeFormFields.showGender !== false} value={formData.gender} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                      {GENDERS.map((g, i) => <option key={i} value={g.id}>{g.label}</option>)}
+                    </select>
+                  </div>
+                )}
+                {activeFormFields.showResidenceType !== false && (
+                  <>
+                    <div className="sm:col-span-2">
+                      <label className="block text-zinc-400 mb-1 font-semibold">Residence Type *</label>
+                      <select name="residenceType" required={activeFormFields.showResidenceType !== false} value={formData.residenceType} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                        {RESIDENCE_TYPES.map((r, i) => <option key={i} value={r}>{r}</option>)}
+                      </select>
                     </div>
-                  )}
-                </div>
+                    {formData.residenceType === 'Hosteller' && (
+                      <>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Hostel Name *</label>
+                          <select name="hostelName" required={formData.residenceType === 'Hosteller'} value={formData.hostelName} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                            <option value="" disabled>Select Hostel</option>
+                            {getHostelOptions(formData.gender).map((h, i) => (
+                              <option key={i} value={h}>{h}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-zinc-400 mb-1 font-semibold">Room Number *</label>
+                          <input type="text" name="roomNumber" inputMode="numeric" pattern="[0-9]*" required={formData.residenceType === 'Hosteller'} value={formData.roomNumber} onChange={handleChange} placeholder="e.g. 402" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+                {activeFormFields.showCollegeName !== false && (
+                  <div className="sm:col-span-2 space-y-4">
+                    <div>
+                      <label className="block text-zinc-400 mb-1 font-semibold">College Name *</label>
+                      <select name="collegeSelect" required={activeFormFields.showCollegeName !== false} value={formData.collegeSelect} onChange={handleChange} className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                        {COLLEGES.map((c, i) => <option key={i} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                    {formData.collegeSelect === 'Other' && (
+                      <div>
+                        <label className="block text-zinc-400 mb-1 font-semibold">Specify College Name *</label>
+                        <input type="text" name="customCollegeName" required={formData.collegeSelect === 'Other'} value={formData.customCollegeName} onChange={handleChange} placeholder="Enter your college name" className="w-full p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             {registrationMode === 'TEAM' && currentTeamSize > 1 && (
@@ -710,43 +808,60 @@ export default function Register() {
                           <label className="block text-zinc-400 mb-1 font-semibold">Register Number * (9 to 11 digits)</label>
                           <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={11} required value={m.registerNumber} onChange={(e) => handleMemberChange(idx, 'registerNumber', e.target.value)} placeholder="e.g. 2100030123" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase font-mono" />
                         </div>
-                        <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
-                          <input type="text" required value={m.department} onChange={(e) => handleMemberChange(idx, 'department', e.target.value)} placeholder="e.g. CSE / IT / ECE" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
-                        </div>
-                        <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
-                          <select required value={m.year} onChange={(e) => handleMemberChange(idx, 'year', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                            <option value="" disabled>Select Year</option>
-                            {YEARS_OF_STUDY.map((y, i) => <option key={i} value={y}>{y}</option>)}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Section</label>
-                          <input type="text" value={m.section} onChange={(e) => handleMemberChange(idx, 'section', e.target.value)} placeholder="e.g. A" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
-                        </div>
-                        <div>
-                          <label className="block text-zinc-400 mb-1 font-semibold">Gender *</label>
-                          <select required value={m.gender} onChange={(e) => handleMemberChange(idx, 'gender', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                            {GENDERS.map((g, i) => <option key={i} value={g.id}>{g.label}</option>)}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-zinc-400 mb-1 font-semibold">Residence Type *</label>
-                          <select required value={m.residenceType} onChange={(e) => handleMemberChange(idx, 'residenceType', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
-                            {RESIDENCE_TYPES.map((r, i) => <option key={i} value={r}>{r}</option>)}
-                          </select>
-                        </div>
-                        {m.residenceType === 'Hosteller' && (
+                        {activeFormFields.showDepartment !== false && (
+                          <div>
+                            <label className="block text-zinc-400 mb-1 font-semibold">Department *</label>
+                            <input type="text" required={activeFormFields.showDepartment !== false} value={m.department} onChange={(e) => handleMemberChange(idx, 'department', e.target.value)} placeholder="e.g. CSE / IT / ECE" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                          </div>
+                        )}
+                        {activeFormFields.showYear !== false && (
+                          <div>
+                            <label className="block text-zinc-400 mb-1 font-semibold">Year of Study *</label>
+                            <select required={activeFormFields.showYear !== false} value={m.year} onChange={(e) => handleMemberChange(idx, 'year', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                              <option value="" disabled>Select Year</option>
+                              {YEARS_OF_STUDY.map((y, i) => <option key={i} value={y}>{y}</option>)}
+                            </select>
+                          </div>
+                        )}
+                        {activeFormFields.showSection !== false && (
+                          <div>
+                            <label className="block text-zinc-400 mb-1 font-semibold">Section</label>
+                            <input type="text" value={m.section} onChange={(e) => handleMemberChange(idx, 'section', e.target.value)} placeholder="e.g. A" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 uppercase" />
+                          </div>
+                        )}
+                        {activeFormFields.showGender !== false && (
+                          <div>
+                            <label className="block text-zinc-400 mb-1 font-semibold">Gender *</label>
+                            <select required={activeFormFields.showGender !== false} value={m.gender} onChange={(e) => handleMemberChange(idx, 'gender', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                              {GENDERS.map((g, i) => <option key={i} value={g.id}>{g.label}</option>)}
+                            </select>
+                          </div>
+                        )}
+                        {activeFormFields.showResidenceType !== false && (
                           <>
-                            <div>
-                              <label className="block text-zinc-400 mb-1 font-semibold">Hostel Name *</label>
-                              <input type="text" required={m.residenceType === 'Hosteller'} value={m.hostelName} onChange={(e) => handleMemberChange(idx, 'hostelName', e.target.value)} placeholder="e.g. MH / LH" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500" />
+                            <div className="sm:col-span-2">
+                              <label className="block text-zinc-400 mb-1 font-semibold">Residence Type *</label>
+                              <select required={activeFormFields.showResidenceType !== false} value={m.residenceType} onChange={(e) => handleMemberChange(idx, 'residenceType', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                                {RESIDENCE_TYPES.map((r, i) => <option key={i} value={r}>{r}</option>)}
+                              </select>
                             </div>
-                            <div>
-                              <label className="block text-zinc-400 mb-1 font-semibold">Room Number *</label>
-                              <input type="text" required={m.residenceType === 'Hosteller'} value={m.roomNumber} onChange={(e) => handleMemberChange(idx, 'roomNumber', e.target.value)} placeholder="e.g. 102" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
-                            </div>
+                            {m.residenceType === 'Hosteller' && (
+                              <>
+                                <div>
+                                  <label className="block text-zinc-400 mb-1 font-semibold">Hostel Name *</label>
+                                  <select required={m.residenceType === 'Hosteller'} value={m.hostelName} onChange={(e) => handleMemberChange(idx, 'hostelName', e.target.value)} className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500">
+                                    <option value="" disabled>Select Hostel</option>
+                                    {getHostelOptions(m.gender).map((h, i) => (
+                                      <option key={i} value={h}>{h}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-zinc-400 mb-1 font-semibold">Room Number *</label>
+                                  <input type="text" inputMode="numeric" pattern="[0-9]*" required={m.residenceType === 'Hosteller'} value={m.roomNumber} onChange={(e) => handleMemberChange(idx, 'roomNumber', e.target.value)} placeholder="e.g. 102" className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 font-mono" />
+                                </div>
+                              </>
+                            )}
                           </>
                         )}
                       </div>

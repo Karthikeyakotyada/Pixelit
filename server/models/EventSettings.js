@@ -125,6 +125,14 @@ const eventSettingsSchema = new mongoose.Schema({
   },
   endedAt: {
     type: Date
+  },
+  formFields: {
+    showDepartment: { type: Boolean, default: true },
+    showYear: { type: Boolean, default: true },
+    showSection: { type: Boolean, default: true },
+    showGender: { type: Boolean, default: true },
+    showResidenceType: { type: Boolean, default: true },
+    showCollegeName: { type: Boolean, default: true }
   }
 }, { timestamps: true, collection: 'event_settings' });
 

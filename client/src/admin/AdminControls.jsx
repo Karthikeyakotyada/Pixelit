@@ -24,6 +24,15 @@ import {
 } from '../services/eventSettingsService';
 
 export default function AdminControls({ eventSettings, selectedEventId, totalRegistrations = 0, isReadOnly = false, onSettingsChanged, onActivateEvent }) {
+  const defaultFormFields = {
+    showDepartment: true,
+    showYear: true,
+    showSection: true,
+    showGender: true,
+    showResidenceType: true,
+    showCollegeName: true
+  };
+
   const [formData, setFormData] = useState({
     eventName: eventSettings?.eventName || '',
     tagline: eventSettings?.tagline || '',
@@ -39,7 +48,15 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
     minTeamSize: eventSettings?.minTeamSize || (eventSettings?.registrationMode === 'TEAM' ? 2 : 1),
     maxTeamSize: eventSettings?.maxTeamSize || (eventSettings?.registrationMode === 'TEAM' ? 5 : 1),
     upiId: eventSettings?.upiId || '',
-    instructions: eventSettings?.instructions || ''
+    instructions: eventSettings?.instructions || '',
+    formFields: {
+      showDepartment: eventSettings?.formFields?.showDepartment !== false,
+      showYear: eventSettings?.formFields?.showYear !== false,
+      showSection: eventSettings?.formFields?.showSection !== false,
+      showGender: eventSettings?.formFields?.showGender !== false,
+      showResidenceType: eventSettings?.formFields?.showResidenceType !== false,
+      showCollegeName: eventSettings?.formFields?.showCollegeName !== false
+    }
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -70,7 +87,15 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
         minTeamSize: eventSettings.minTeamSize || (eventSettings.registrationMode === 'TEAM' ? 2 : 1),
         maxTeamSize: eventSettings.maxTeamSize || (eventSettings.registrationMode === 'TEAM' ? 5 : 1),
         upiId: eventSettings.upiId || '',
-        instructions: eventSettings.instructions || ''
+        instructions: eventSettings.instructions || '',
+        formFields: {
+          showDepartment: eventSettings.formFields?.showDepartment !== false,
+          showYear: eventSettings.formFields?.showYear !== false,
+          showSection: eventSettings.formFields?.showSection !== false,
+          showGender: eventSettings.formFields?.showGender !== false,
+          showResidenceType: eventSettings.formFields?.showResidenceType !== false,
+          showCollegeName: eventSettings.formFields?.showCollegeName !== false
+        }
       });
       setQrFile(null);
       setQrPreview(null);
@@ -464,6 +489,63 @@ export default function AdminControls({ eventSettings, selectedEventId, totalReg
               placeholder="e.g. pixelit@upi"
               className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
             />
+          </div>
+
+          {/* REGISTRATION FORM FIELD VISIBILITY CONFIGURATION */}
+          <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 space-y-3 md:col-span-2">
+            <div className="border-b border-zinc-800/80 pb-2">
+              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+                <Sliders className="w-3.5 h-3.5 text-indigo-400" />
+                <span>REGISTRATION FORM FIELD VISIBILITY</span>
+              </h4>
+              <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
+                Toggle which participant credential fields show up on the public registration page for this event.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+              {[
+                { key: 'showDepartment', label: 'Department', desc: 'Department input (e.g. CSE, ECE)' },
+                { key: 'showYear', label: 'Year of Study', desc: 'Year selection dropdown (1st-4th Year)' },
+                { key: 'showSection', label: 'Section', desc: 'Section input field' },
+                { key: 'showGender', label: 'Gender', desc: 'Gender selection dropdown' },
+                { key: 'showResidenceType', label: 'Residence & Hostel Details', desc: 'Hosteller / Day Scholar & Hostel Name/Room' },
+                { key: 'showCollegeName', label: 'College Name', desc: 'College Name dropdown & Specify custom' }
+              ].map((f) => {
+                const isChecked = formData.formFields?.[f.key] !== false;
+                return (
+                  <label
+                    key={f.key}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                      isChecked
+                        ? 'bg-zinc-900/90 border-indigo-500/50 text-white'
+                        : 'bg-zinc-950/60 border-zinc-800 text-zinc-500'
+                    }`}
+                  >
+                    <div className="space-y-0.5">
+                      <span className="text-xs font-mono font-bold block">{f.label}</span>
+                      <span className="text-[10px] font-mono text-zinc-400 block">{f.desc}</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={isReadOnly}
+                      checked={isChecked}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setFormData(prev => ({
+                          ...prev,
+                          formFields: {
+                            ...(prev.formFields || {}),
+                            [f.key]: val
+                          }
+                        }));
+                      }}
+                      className="w-4 h-4 rounded border-zinc-700 text-indigo-600 focus:ring-indigo-500 accent-indigo-600 cursor-pointer disabled:opacity-50 shrink-0"
+                    />
+                  </label>
+                );
+              })}
+            </div>
           </div>
 
           {/* UPI QR Code Image Uploader */}

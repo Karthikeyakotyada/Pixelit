@@ -18,7 +18,7 @@ exports.getPublicEvents = async (req, res) => {
     }
 
     const events = await EventSettings.find({ status: 'ACTIVE' }).select(
-      'eventName tagline eventDescription eventDate startTime endTime venue venueAddress registrationStatus registrationLimit registeredCount feePerMember registrationMode minTeamSize maxTeamSize upiId qrCode whatsappGroups status bannerImage instructions contactEmail contactPhone'
+      'eventName tagline eventDescription eventDate startTime endTime venue venueAddress registrationStatus registrationLimit registeredCount feePerMember registrationMode minTeamSize maxTeamSize upiId qrCode whatsappGroups status bannerImage instructions contactEmail contactPhone formFields'
     ).sort({ createdAt: -1 }).lean();
 
     for (let evt of events) {
@@ -42,7 +42,7 @@ exports.getPublicEventById = async (req, res) => {
     res.set('Cache-Control', 'public, max-age=2');
 
     const event = await EventSettings.findById(id).select(
-      'eventName tagline eventDescription eventDate startTime endTime venue venueAddress registrationStatus registrationLimit registeredCount feePerMember registrationMode minTeamSize maxTeamSize upiId qrCode whatsappGroups status bannerImage instructions contactEmail contactPhone'
+      'eventName tagline eventDescription eventDate startTime endTime venue venueAddress registrationStatus registrationLimit registeredCount feePerMember registrationMode minTeamSize maxTeamSize upiId qrCode whatsappGroups status bannerImage instructions contactEmail contactPhone formFields'
     ).lean();
 
     if (!event || event.status === 'DRAFT') {
