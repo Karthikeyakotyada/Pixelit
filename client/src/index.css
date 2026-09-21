@@ -166,11 +166,11 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   background: #3f3f46;
 }
 
-/* Single-Page PDF Print Overrides (Ink-Friendly) */
+/* Single-Page PDF Print Overrides (Ink-Friendly Official Registration Slip) */
 @media print {
   @page {
     size: portrait;
-    margin: 8mm;
+    margin: 6mm;
   }
 
   html, body, #root {
@@ -183,16 +183,44 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     overflow: visible !important;
   }
 
-  header, nav, footer, .print-hidden, [role="navigation"] {
+  /* Hide website layout elements during print */
+  header, nav, footer, .print-hidden, [role="navigation"], button, input, form, select, .modal-backdrop {
     display: none !important;
   }
 
-  .print-single-page {
+  /* Hide everything inside body by default */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Expose ONLY the official registration slip container */
+  .official-slip-printable,
+  .official-slip-printable * {
+    visibility: visible !important;
+  }
+
+  .official-slip-printable {
+    display: block !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
-    max-height: 96vh !important;
+  }
+
+  .official-slip-card {
+    box-shadow: none !important;
+    max-height: 98vh !important;
+    width: 100% !important;
+    max-width: 100% !important;
     margin: 0 auto !important;
   }
 }

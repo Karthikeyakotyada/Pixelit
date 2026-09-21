@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getPublicRegistrationStatus, resubmitPaymentProof } from '../services/registrationService';
 import PrintRegistrationSlip from '../components/PrintRegistrationSlip';
+import OfficialRegistrationSlip from '../components/OfficialRegistrationSlip';
 
 export default function VerifyStatus() {
   const location = useLocation();
@@ -110,7 +111,9 @@ export default function VerifyStatus() {
     <div className="min-h-[85vh] pb-24 pt-8 px-4 sm:px-6 lg:px-8 bg-[#09090b] text-zinc-100 font-sans">
       {/* Hidden Print Container */}
       {selectedRecordForPrint && (
-        <PrintRegistrationSlip registration={selectedRecordForPrint} />
+        <div className="official-slip-printable">
+          <OfficialRegistrationSlip registration={selectedRecordForPrint} />
+        </div>
       )}
 
       <div className="max-w-2xl mx-auto space-y-6">

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import Modal from '../components/Modal';
 import PrintRegistrationSlip from '../components/PrintRegistrationSlip';
+import OfficialRegistrationSlip from '../components/OfficialRegistrationSlip';
 import { updatePaymentStatus, exportRegistrationsExcel, deleteRegistrationRecord } from '../services/registrationService';
 
 export default function RegistrationsTable({ registrations, selectedEventId, onUpdateList, isLoading = false, isReadOnly = false }) {
@@ -120,7 +121,9 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
     <div className="space-y-4">
       {/* Hidden Printable Container for Window.print() */}
       {inspectingStudent && (
-        <PrintRegistrationSlip registration={inspectingStudent} />
+        <div className="official-slip-printable">
+          <OfficialRegistrationSlip registration={inspectingStudent} />
+        </div>
       )}
 
       {/* Search & Filter Bar */}
@@ -442,77 +445,26 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
         </div>
       </Modal>
 
-      {/* Modal: Full Registration Details */}
+      {/* Modal: Full Registration Details & Official Slip */}
       <Modal
         isOpen={!!inspectingStudent}
         onClose={() => setInspectingStudent(null)}
-        title="Registration Dossier"
+        title="Official Event Pass & Registration Slip"
         subtitle={`Register No: ${inspectingStudent?.registerNumber}`}
         maxWidth="max-w-2xl"
       >
         {inspectingStudent && (
-          <div className="space-y-5 text-xs text-zinc-300">
-            <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase font-mono block">Participant / Leader</span>
-                <strong className="text-white text-sm block mt-0.5">{inspectingStudent.fullName}</strong>
-              </div>
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase font-mono block">Register No</span>
-                <span className="text-indigo-400 font-mono font-bold block mt-0.5">{inspectingStudent.registerNumber}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase font-mono block">Team Name</span>
-                <span className="text-white font-semibold block mt-0.5">{inspectingStudent.teamName || 'Solo Participant'}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase font-mono block">Email</span>
-                <span className="text-zinc-200 font-mono block mt-0.5 break-all">{inspectingStudent.email}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase font-mono block">Phone</span>
-                <span className="text-zinc-200 font-mono block mt-0.5">{inspectingStudent.phone}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase font-mono block">Amount Paid</span>
-                <span className="text-emerald-400 font-mono font-bold text-sm block mt-0.5">₹{inspectingStudent.amountPaid || 0}</span>
-              </div>
+          <div className="space-y-4">
+            {/* On-screen preview of the unified Official Registration Slip */}
+            <div className="p-2 sm:p-4 rounded-2xl bg-zinc-950 border border-zinc-800 overflow-y-auto max-h-[70vh] flex justify-center">
+              <OfficialRegistrationSlip registration={inspectingStudent} />
             </div>
-
-            {/* Team Members List */}
-            {inspectingStudent.members && inspectingStudent.members.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-[10px] text-zinc-400 uppercase font-mono font-bold block">Team Members ({inspectingStudent.members.length})</span>
-                <div className="rounded-xl border border-zinc-800 overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-zinc-950 text-zinc-400 font-mono text-[10px] uppercase">
-                      <tr>
-                        <th className="p-2.5">Name</th>
-                        <th className="p-2.5">Register No</th>
-                        <th className="p-2.5">Dept</th>
-                        <th className="p-2.5">Year</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800 bg-zinc-900/60">
-                      {inspectingStudent.members.map((m, idx) => (
-                        <tr key={idx}>
-                          <td className="p-2.5 font-medium text-white">{m.name}</td>
-                          <td className="p-2.5 font-mono text-indigo-300">{m.registerNumber}</td>
-                          <td className="p-2.5">{m.department}</td>
-                          <td className="p-2.5">{m.year}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
 
             <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
               <button
                 type="button"
                 onClick={() => handlePrintSlip(inspectingStudent)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-xs cursor-pointer flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition-all"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Official Slip</span>
@@ -520,7 +472,7 @@ export default function RegistrationsTable({ registrations, selectedEventId, onU
               <button
                 type="button"
                 onClick={() => setInspectingStudent(null)}
-                className="px-4 py-2 rounded-xl bg-zinc-800 text-zinc-300 font-semibold text-xs cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs cursor-pointer transition-colors"
               >
                 Close
               </button>

@@ -12,6 +12,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import DigitalBadge from '../components/DigitalBadge';
+import OfficialRegistrationSlip from '../components/OfficialRegistrationSlip';
 import { EVENT_DETAILS } from '../services/eventService';
 
 export default function Success() {
@@ -65,6 +66,11 @@ export default function Success() {
 
   return (
     <div className="min-h-screen pb-24 text-zinc-100 print:bg-white print:text-black print:min-h-0 print:pb-0 print:pt-0 print:m-0 print:overflow-visible">
+      {/* Printable Official Slip for Window.print() */}
+      <div className="official-slip-printable">
+        <OfficialRegistrationSlip registration={registration} />
+      </div>
+
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 print:p-0 print:m-0 print:max-w-none print:w-full">
         {/* Confirmation Header */}
         <motion.div
