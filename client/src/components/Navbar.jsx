@@ -24,7 +24,7 @@ export default function Navbar() {
     }, 100);
   };
 
-  const headerClass = "relative w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all";
+  const headerClass = "relative w-full z-[100] bg-black/50 backdrop-blur-md border-b border-white/10 transition-all select-none";
 
   return (
     <header className={headerClass}>

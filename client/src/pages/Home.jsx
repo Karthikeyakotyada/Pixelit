@@ -44,7 +44,7 @@ export default function Home() {
   return (
     <div className="relative overflow-hidden text-zinc-100 min-h-screen">
       {/* Hero Section */}
-      <section className="relative pt-16 sm:pt-24 pb-16 text-center px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex flex-col items-center justify-center">
+      <section className="relative pt-16 sm:pt-24 pb-16 text-center px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex flex-col items-center justify-center select-none">
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
